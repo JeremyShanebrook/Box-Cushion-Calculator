@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- cushion face -->
+    <path android:fillColor="#CFE0EF"
+        android:pathData="M22,34 L86,34 Q92,34 92,40 L92,68 Q92,74 86,74 L22,74 Q16,74 16,68 L16,40 Q16,34 22,34 Z"/>
+    <!-- welt line -->
+    <path android:strokeColor="#D97706" android:strokeWidth="3" android:fillColor="#00000000"
+        android:pathData="M22,40 L86,40 Q86,40 86,46 L86,62 Q86,68 80,68 L28,68 Q22,68 22,62 L22,46 Q22,40 22,40 Z"/>
+    <!-- boxing -->
+    <path android:fillColor="#1F4A73"
+        android:pathData="M16,74 L92,74 L92,80 Q92,86 86,86 L22,86 Q16,86 16,80 Z"/>
+</vector>

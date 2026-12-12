@@ -1,0 +1,3115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Box &amp; Board Cushion Calculator</title>
+<style>
+  :root{
+    --bg:#eef1f5; --card:#ffffff; --ink:#16202e; --muted:#5a6a7d; --line:#d3dce6;
+    --navy:#16324f; --navy2:#1f4a73; --accent:#d97706; --teal:#0f766e; --purple:#7c3aed;
+    --chip:#e7edf4; --warn-bg:#fff4e0; --warn-ink:#7a4a00; --ok-bg:#e6f4ea; --ok-ink:#14532d;
+    --canvas:#f7fafc; --shape-fill:#cfe0ef; --shape-line:#16324f;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#10161f; --card:#1a232f; --ink:#e8eef5; --muted:#9fb0c2; --line:#2e3d4f;
+      --navy:#2b5a8a; --navy2:#3570a8; --accent:#f59e0b; --teal:#2dd4bf; --purple:#a78bfa;
+      --chip:#243242; --warn-bg:#3a2c10; --warn-ink:#fbbf24; --ok-bg:#123524; --ok-ink:#86efac;
+      --canvas:#141d28; --shape-fill:#274a6b; --shape-line:#bcd6ee;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+  main{max-width:1020px;margin:0 auto;padding:14px 14px 110px}
+  h1{font-size:1.45rem;margin:.2rem 0 .3rem;line-height:1.2}
+  h2{font-size:1.2rem;margin:.2rem 0 .6rem}
+  h3{font-size:1rem;margin:1rem 0 .45rem}
+  p{line-height:1.45}
+  .lede{color:var(--muted);margin:.2rem 0 1rem}
+  .mocktag{display:inline-block;background:var(--warn-bg);color:var(--warn-ink);
+    border:1px solid var(--accent);border-radius:999px;padding:.35rem .8rem;font-weight:700;font-size:.85rem}
+  /* stepper */
+  .stepper{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+  .stepper button{flex:1 1 auto;min-height:52px;border:1px solid var(--line);background:var(--card);
+    color:var(--ink);border-radius:12px;font-size:.92rem;font-weight:600;padding:.45rem .3rem;cursor:pointer}
+  .stepper button .n{display:block;font-size:.72rem;color:var(--muted);font-weight:700}
+  .stepper button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .stepper button.on .n{color:#cfe0ef}
+  .stepper button.cam{flex:0 1 auto;border-style:dashed;border-color:var(--teal);color:var(--teal)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 14px}
+  .grid2{display:grid;grid-template-columns:1fr;gap:14px}
+  @media(min-width:820px){.grid2{grid-template-columns:1.15fr .85fr}.grid2.eq{grid-template-columns:1fr 1fr}}
+  /* big option cards */
+  .opts{display:grid;grid-template-columns:1fr;gap:10px}
+  @media(min-width:640px){.opts.three{grid-template-columns:repeat(3,1fr)}.opts.two{grid-template-columns:repeat(2,1fr)}}
+  .opt{min-height:64px;text-align:left;border:2px solid var(--line);background:var(--card);color:var(--ink);
+    border-radius:14px;padding:.8rem .9rem;cursor:pointer;font-size:1rem}
+  .opt b{display:block;font-size:1.05rem;margin-bottom:.2rem}
+  .opt span{color:var(--muted);font-size:.9rem;line-height:1.35;display:block}
+  .opt.on{border-color:var(--navy);background:var(--chip);box-shadow:inset 0 0 0 1px var(--navy)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{min-height:52px;min-width:64px;padding:.55rem 1rem;border:2px solid var(--line);background:var(--card);
+    color:var(--ink);border-radius:999px;font-size:1rem;font-weight:600;cursor:pointer}
+  .chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .chip.feat-welt.on{background:var(--accent);border-color:var(--accent)}
+  .chip.feat-zipper.on{background:var(--teal);border-color:var(--teal)}
+  .chip.feat-waterfall.on{background:var(--purple);border-color:var(--purple)}
+  .chip.sm{min-height:46px;min-width:0;padding:.4rem .75rem;font-size:.92rem}
+  .chip:disabled{opacity:.55;cursor:default}
+  .grain-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;
+    border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 8px}
+  .grain-row .chips{flex:1 1 300px;justify-content:flex-end}
+  label.f{display:block;font-weight:600;margin:.7rem 0 .3rem}
+  label.f small{color:var(--muted);font-weight:400;display:block;margin-top:.15rem;line-height:1.35}
+  input[type=number],input[type=text],textarea{width:100%;min-height:54px;font-size:1.15rem;padding:.6rem .8rem;
+    border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+  textarea{min-height:76px;font-size:1rem}
+  input[type=range]{width:100%;min-height:44px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 140px}
+  .note{background:var(--chip);border-radius:12px;padding:.8rem .95rem;line-height:1.45;margin:.8rem 0}
+  .warn{background:var(--warn-bg);color:var(--warn-ink);border-radius:12px;padding:.8rem .95rem;line-height:1.45;margin:.8rem 0}
+  .ok{background:var(--ok-bg);color:var(--ok-ink);border-radius:12px;padding:.8rem .95rem;line-height:1.45;margin:.8rem 0}
+  .tbd{display:inline-block;background:var(--warn-bg);color:var(--warn-ink);border:1px dashed var(--accent);
+    border-radius:6px;padding:.05rem .45rem;font-size:.8rem;font-weight:700;vertical-align:middle}
+  .canvas{background:var(--canvas);border:1px solid var(--line);border-radius:16px;padding:8px}
+  .canvas svg{width:100%;height:auto;display:block}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+  .toolbar button{min-height:56px;flex:1 1 120px;border:2px solid var(--line);background:var(--card);color:var(--ink);
+    border-radius:12px;font-size:.98rem;font-weight:600;cursor:pointer;padding:.5rem}
+  .toolbar button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .toolbar button small{display:block;font-weight:400;font-size:.78rem;opacity:.85;margin-top:.15rem}
+  /* edge list */
+  .edge-row{width:100%;min-height:60px;display:flex;align-items:center;gap:10px;text-align:left;
+    border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;
+    padding:.6rem .9rem;margin:0 0 8px;font-size:1rem;cursor:pointer}
+  .edge-row.on{border-color:var(--navy);background:var(--chip)}
+  .edge-row .len{color:var(--muted);font-size:.9rem}
+  .feat-tag{margin-left:auto;font-weight:700;font-size:.85rem;border-radius:999px;padding:.3rem .7rem;background:var(--chip)}
+  .feat-tag.welt{background:var(--accent);color:#fff}
+  .feat-tag.zipper{background:var(--teal);color:#fff}
+  .feat-tag.waterfall{background:var(--purple);color:#fff}
+  /* swatches */
+  .swatches{display:flex;gap:8px;flex-wrap:wrap;margin:.4rem 0}
+  .sw{width:48px;height:48px;border-radius:12px;border:3px solid var(--line);cursor:pointer;padding:0}
+  .sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--card),0 0 0 5px var(--ink)}
+  /* cut list */
+  .cut{width:100%;border-collapse:collapse}
+  .cut th,.cut td{text-align:left;padding:.65rem .5rem;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.4}
+  .cut th{color:var(--muted);font-size:.82rem;text-transform:uppercase;letter-spacing:.04em}
+  .cut .big{font-size:1.12rem;font-weight:700;white-space:nowrap}
+  .cut .formula{color:var(--muted);font-size:.88rem}
+  @media(max-width:620px){
+    .cut thead{display:none}
+    .cut tr{display:block;border:1px solid var(--line);border-radius:12px;margin:0 0 10px;padding:.4rem .6rem}
+    .cut td{display:block;border:none;padding:.3rem .2rem}
+  }
+  .yard{display:grid;grid-template-columns:1fr;gap:10px}
+  @media(min-width:640px){.yard{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}}
+  .yard .y{border:2px solid var(--navy);border-radius:14px;padding:14px}
+  .yard .y .amt{font-size:1.7rem;font-weight:800}
+  .layout{margin:0 0 18px}
+  .layout .roll{border:2px solid var(--navy);border-radius:8px;background:var(--canvas);padding:6px}
+  .layout svg{width:100%;height:auto;display:block}
+  /* bottom nav */
+  .bottombar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);
+    padding:10px 14px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));}
+  .bottombar .inner{max-width:1020px;margin:0 auto;display:flex;gap:10px;align-items:center}
+  .btn{min-height:58px;border-radius:14px;border:2px solid var(--navy);background:var(--card);color:var(--navy);
+    font-size:1.05rem;font-weight:700;padding:.6rem 1.3rem;cursor:pointer}
+  @media(prefers-color-scheme:dark){.btn{color:var(--ink)}}
+  .btn.primary{background:var(--navy);color:#fff;flex:1}
+  .btn:disabled{opacity:.4}
+  .btn.wide{width:100%}
+  .stepcount{color:var(--muted);font-weight:600;white-space:nowrap}
+  section.step{display:none}
+  section.step.on{display:block}
+  .hidden{display:none!important}
+  .summary-list{line-height:1.7;padding-left:1.2rem}
+  .q{border:2px dashed var(--accent);border-radius:14px;padding:14px;margin:0 0 12px}
+  .q h3{margin-top:0}
+
+  /* fraction entry */
+  .fracpad{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+  .fracpad button{min-height:42px;min-width:46px;padding:.3rem .5rem;border:1.5px solid var(--line);
+    background:var(--chip);color:var(--ink);border-radius:10px;font-size:1.08rem;font-weight:700;cursor:pointer}
+  .fracpad button:active{background:var(--navy);color:#fff}
+  input.measure{font-variant-numeric:tabular-nums}
+  /* jobs */
+  #jobsDetails>summary{min-height:48px;cursor:pointer;font-size:1.2rem;font-weight:700;
+    display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+  #jobsDetails>summary span{color:var(--muted);font-size:.95rem;font-weight:600}
+  .job-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);
+    border-radius:12px;padding:10px 12px;margin:0 0 8px}
+  .job-row .jn{flex:1 1 160px;font-weight:700}
+  .job-row .jm{color:var(--muted);font-size:.85rem;display:block;font-weight:400}
+  .job-row button{min-height:48px;border-radius:10px;border:2px solid var(--navy);background:var(--card);
+    color:var(--navy);font-weight:700;padding:.4rem .9rem;cursor:pointer}
+  @media(prefers-color-scheme:dark){.job-row button{color:var(--ink)}}
+  .job-row button.danger{border-color:#b3261e;color:#b3261e}
+  @media(prefers-color-scheme:dark){.job-row button.danger{color:#f2b8b5}}
+  /* camera photo tracing */
+  .photo-wrap{position:relative;border-radius:12px;overflow:hidden;background:#222;line-height:0}
+  .photo-wrap img{width:100%;height:auto;display:block}
+  .photo-wrap svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+  video.camvideo{width:100%;height:auto;display:block;border-radius:12px;background:#000}
+  .seg-row{width:100%;min-height:56px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;text-align:left;
+    border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;
+    padding:.55rem .8rem;margin:0 0 8px;font-size:.98rem}
+  .seg-row .grow{flex:1 1 130px}
+  .seg-row button{min-height:44px;border-radius:999px;border:2px solid var(--line);background:var(--card);
+    color:var(--ink);font-weight:700;padding:.35rem .8rem;cursor:pointer}
+  .seg-row button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .seg-row button.curve-on{background:var(--purple);color:#fff;border-color:var(--purple)}
+  /* printable sheet: hidden on screen, the only thing that prints */
+  #printSheet{display:none}
+  #printPreview{border:2px solid var(--navy);border-radius:14px;padding:16px;margin:0 0 14px;background:#fff;color:#111}
+  #printPreview .cut th{color:#444}
+  #printPreview .cut td,#printPreview .cut th{border-bottom-color:#bbb}
+  #printPreview .yard .y{border-color:#333}
+  @media print{
+    :root{--bg:#fff;--card:#fff;--ink:#111;--muted:#444;--line:#bbb;--navy:#16324f;
+      --chip:#eef1f5;--warn-bg:#fff4e0;--warn-ink:#7a4a00;--ok-bg:#e6f4ea;--ok-ink:#14532d;
+      --canvas:#fff;--shape-fill:#dbe7f2;--shape-line:#16324f;--accent:#b45f06;--teal:#0f766e;--purple:#6d28d9}
+    body{background:#fff}
+    main,.bottombar{display:none!important}
+    #printSheet{display:block;color:#111;padding:0 4px}
+    #printSheet h1{font-size:1.3rem}
+    #printSheet .layout{break-inside:avoid}
+    #printSheet .cut tr{break-inside:avoid}
+    @page{margin:12mm}
+  }
+</style>
+</head>
+<body>
+<main>
+  <span class="mocktag">Shop calculator — jobs save on this device</span>
+  <h1>Box &amp; board cushion calculator</h1>
+  <p class="lede">You enter the <b>final cushion size</b> — the app adds seam allowance and gives you the
+  cut list and yardage. <b>Box cushion</b> = material-backed, <b>board cushion</b> = board-backed.
+  Measurements go in the way you measure — type <b>24½</b>, <b>24 1/2</b>, or tap a fraction button —
+  and every result comes back in fractions. Anything still marked
+  <span class="tbd">TBD — your call</span> (welt strip cut width) is not assumed.</p>
+
+  <div class="card" id="jobsCard">
+   <details id="jobsDetails" open>
+    <summary>Jobs <span id="jobsSummary">— save / load on this device</span></summary>
+    <div class="row">
+      <div style="flex:2 1 220px"><label class="f" style="margin-top:0">Job name</label>
+        <input type="text" id="jobName" placeholder="e.g. Smith boat seat" autocomplete="off" aria-label="Job name"></div>
+      <div style="flex:1 1 150px"><label class="f" style="margin-top:0">&nbsp;</label>
+        <button class="btn primary wide" id="saveJob">Save job</button></div>
+    </div>
+    <p style="color:var(--muted);margin:.5rem 0" id="jobsStatus">Work in progress auto-saves on this
+    device as you go, so a reload doesn't lose the cushion. Named jobs are stored in this
+    browser on this device only — saving with the same name updates that job.</p>
+    <div id="jobsList"></div>
+    <button class="btn" id="newJob">New job (back to the 48″ × 24″ sample)</button>
+   </details>
+  </div>
+
+  <nav class="stepper" id="stepper" aria-label="Steps"></nav>
+
+  <!-- ============ STEP 1 OPTIONS ============ -->
+  <section class="step" id="step-options">
+    <div class="card">
+      <h2>1 · Pick the options first</h2>
+      <h3>Cushion type</h3>
+      <div class="opts three" id="backingOpts">
+        <button class="opt" data-backing="vinyl"><b>Box cushion</b><span>Material-backed, no board. Face + boxing + material bottom, zipper in the boxing. You enter the <b>boxing height</b>.</span></button>
+        <button class="opt" data-backing="wood-sewn"><b>Board cushion — sewn boxing</b><span>Board-backed. Face sewn to boxing, then stapled to the board. You enter <b>thickness including the board</b>.</span></button>
+        <button class="opt" data-backing="wood-wrap"><b>Board cushion — wrap-and-fold</b><span>Board-backed. One piece wraps over the board and staples underneath. Corners folded. You enter <b>thickness including the board</b>.</span></button>
+      </div>
+
+      <div class="grid2 eq">
+        <div>
+          <h3>Seam allowance <small style="color:var(--muted)">(added by the app)</small></h3>
+          <div class="chips" id="seamChips"></div>
+        </div>
+        <div>
+          <h3>Welt</h3>
+          <div class="chips" id="weltChips">
+            <button class="chip" data-welt="yes">Welt — yes</button>
+            <button class="chip" data-welt="no">No welt</button>
+          </div>
+          <p style="color:var(--muted)">Which edges get welt is picked on the Edges step.</p>
+        </div>
+      </div>
+
+      <div id="boxingBlock">
+        <h3>Boxing</h3>
+        <div class="opts two" id="boxingOpts">
+          <button class="opt" data-boxing="continuous"><b>Continuous</b><span>One piece around the other edges — a zipper edge is a separate boxing piece. The default.</span></button>
+          <button class="opt" data-boxing="split"><b>Split at corners</b><span>One boxing piece per edge, seamed at each corner.</span></button>
+        </div>
+      </div>
+
+      <div id="stapleBlock" class="hidden">
+        <label class="f">Staple margin (in)
+          <small>How far past the edge of the board the fabric reaches to staple. You said usually 2″ — change it if a job differs.</small></label>
+        <input type="text" class="measure" id="stapleMargin" value="2" inputmode="decimal" autocomplete="off">
+      </div>
+
+      <div id="zipperBlock">
+        <h3>Zipper</h3>
+        <div class="note" style="margin-top:0"><b>Your rule:</b> zipper length = selected edge
+        <b>minus 1″ on each end</b> (edge − 2″ total). <b>The zipper edge is a separate boxing
+        piece.</b> The continuous boxing is the <b>3 other edges plus the zipper hem</b> for its
+        length — the hem flap <b>overlaps the zipper 2″ at each end</b>, so the main strip gets
+        +2″ hem allowance at each end (+4″ total) on the cut list.
+        <b>No seam allowance between the zipper boxing and the normal boxing</b> where they
+        meet — neither piece gets end seam there. The boxing <b>does</b> get seam allowance
+        on its <b>long edges</b> (top and bottom, in the boxing height). Pick the edge on step 3; the
+        lengths figure themselves. Boxing is continuous by default — or switch it to
+        split at corners above.</div>
+        <label class="f">Zipper size</label>
+        <div class="chips" id="zipperSizeChips"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0" id="thickHeading">Boxing height</h3>
+      <p style="color:var(--muted)" id="thickNote">Box cushion: enter the boxing height.
+      Board cushion: enter the thickness <b>including the board</b>. The field switches with the cushion type above.</p>
+      <div class="row">
+        <div><label class="f" id="thickLabel">Boxing height (in)</label>
+          <input type="text" class="measure" id="thickness" value="4" inputmode="decimal" autocomplete="off"></div>
+        <div><label class="f">Roll / fabric width (in)<small>Material layout patterns every piece onto this width, ¼″ minimum between parts.</small></label>
+          <input type="text" class="measure" id="fabricWidth" value="54" inputmode="decimal" autocomplete="off"></div>
+      </div>
+      <h3>Foam</h3>
+      <div class="row">
+        <div><label class="f">Foam thickness (in)<small>Foam is sold by the board foot — the cut list gives the amount required to order both ways: <b>cut-to-shape board feet</b> (actual shape) and <b>blank-sheet board feet</b> (rectangle block you cut yourselves).</small></label>
+          <input type="text" class="measure" id="foamThickness" value="4" inputmode="decimal" autocomplete="off"></div>
+        <div><label class="f">Dacron<small>36″ wide, sold by the yard. Just goes on the materials list — it doesn't change any dimensions.</small></label>
+          <div class="chips" id="dacronChips">
+            <button class="chip" data-dacron="yes">Dacron — yes</button>
+            <button class="chip" data-dacron="no">No Dacron</button>
+          </div></div>
+      </div>
+      <div class="row">
+        <div><label class="f">Boxing / backing material name</label>
+          <input type="text" id="mainMaterial" value="Boxing / backing" aria-label="Boxing / backing material name"></div>
+        <div><label class="f">Welt strip cut width (in) <span class="tbd">TBD — your call</span><small>Still an open question — no width is assumed. Leave blank and the cut list and printout flag it; type your width for a job and it figures from that.</small></label>
+          <input type="text" class="measure" id="weltWidth" placeholder="?" inputmode="decimal" autocomplete="off"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STEP 2 DRAW ============ -->
+  <section class="step" id="step-draw">
+    <div class="card">
+      <h2>2 · Draw the final cushion, then dimension it</h2>
+      <p style="color:var(--muted)">Start from a primitive, then type the finished dimensions.
+      Seam allowance is <b>not</b> in these numbers — it gets added on the cut list.</p>
+      <div class="toolbar" id="shapeTools">
+        <button data-shape="rect">▭ Rectangle<small>square / rectangle primitive</small></button>
+        <button data-shape="trap">⏢ Trapezoid<small>angle tool</small></button>
+        <button data-shape="tri">△ Triangle<small>angle tool</small></button>
+        <button data-shape="curve">◠ Curved front<small>radius edge</small></button>
+      </div>
+      <div class="grid2">
+        <div class="canvas" id="drawCanvas" aria-label="Cushion shape preview"></div>
+        <div>
+          <div id="dimFields"></div>
+          <div class="note" id="shapeNote"></div>
+          <button class="btn wide" id="openCamera">📷 Or start from a photo of the cushion / board →</button>
+          <p style="color:var(--muted);font-size:.92rem">Camera flow: take or pick a photo → tap around the
+          outline to trace it → pick a known edge and enter its dimension to set the scale → other edges,
+          angles, and any curve radius are estimated from the trace → face panel seams are pulled in from
+          the photo, auto-dimensioned, and verified by measuring from an edge. Photo numbers are
+          <b>estimates to verify</b> with a tape, not exact measurements.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CAMERA FLOW ============ -->
+  <section class="step" id="step-camera">
+    <div class="card">
+      <h2>Camera — measure from a photo</h2>
+      <p style="color:var(--muted)">Take a photo (or pick one), tap around the outline to trace it, then
+      enter one known edge to set the scale. Everything figured from the photo is an
+      <b>estimate to verify</b> — check it against the tape on the Draw step before you cut.</p>
+      <div class="chips" id="camSteps" style="margin-bottom:12px"></div>
+      <div class="grid2">
+        <div class="canvas" id="camCanvas"></div>
+        <div id="camPanel"></div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn" id="camBack">← Back</button>
+        <button class="btn primary" id="camNext">Next</button>
+      </div>
+      <button class="btn wide" id="camExit" style="margin-top:10px">Leave camera flow — back to drawing</button>
+    </div>
+  </section>
+
+  <!-- ============ STEP 3 EDGES ============ -->
+  <section class="step" id="step-edges">
+    <div class="card">
+      <h2>3 · Tap an edge, give it a feature</h2>
+      <p style="color:var(--muted)">Tap an edge on the drawing (or in the list), then tap the feature to put on it.
+      <b>Boxing:</b> continuous by default (one piece around the other edges; a zipper edge is
+      its own separate boxing piece), or split at corners — switch below.
+      No seam allowance between zipper boxing and normal boxing; seam allowance on the
+      long edges yes.</p>
+      <div class="grid2">
+        <div class="canvas" id="edgeCanvas"></div>
+        <div>
+          <div id="edgeList"></div>
+          <h3 id="featTitle">Feature for selected edge</h3>
+          <div class="chips" id="featChips">
+            <button class="chip feat-welt" data-feat="welt">Welt</button>
+            <button class="chip feat-zipper" data-feat="zipper">Zipper</button>
+            <button class="chip feat-waterfall" data-feat="waterfall">Waterfall edge</button>
+            <button class="chip" data-feat="">None / clear</button>
+          </div>
+          <div id="waterfallRadiusBlock" class="hidden">
+            <label class="f" id="waterfallRadiusLabel">Waterfall radius (in)
+              <small>The radius varies job to job — enter it for this edge. The face follows
+              this radius down to the bottom edge of the cushion.</small></label>
+            <input type="text" class="measure" id="waterfallRadius" value="2" inputmode="decimal" autocomplete="off">
+          </div>
+          <div class="note"><b>Waterfall edge — your rule:</b> the boxing is radiused
+          <b>perpendicular to the waterfall edge</b> (in side profile, like your sketch) and the
+          <b>face follows that radius down to the bottom edge</b> of the cushion. So there's no
+          separate boxing piece and no top seam/welt on that edge — the face piece gets longer
+          to wrap the curve, and the boxing strip ends are cut to the radius profile at that end.
+          <svg viewBox="0 0 320 130" role="img" aria-label="Side profile: face curving over a radius down to the bottom edge"
+            style="width:100%;height:auto;display:block;margin-top:8px">
+            <path d="M30,30 L235,30 Q285,30 285,80 L285,105 L30,105 Z"
+              style="fill:var(--shape-fill);stroke:var(--shape-line)" stroke-width="2.5"/>
+            <path d="M30,42 L228,42 Q272,42 272,82 L272,105" fill="none"
+              style="stroke:var(--purple)" stroke-width="3"/>
+            <path d="M30,30 L235,30 Q285,30 285,80 L285,105" fill="none"
+              style="stroke:var(--purple)" stroke-width="3.5"/>
+            <line x1="30" y1="105" x2="285" y2="105" style="stroke:var(--shape-line)" stroke-width="2.5"/>
+            <text x="120" y="22" font-size="13" font-weight="700" style="fill:var(--ink)">face</text>
+            <text x="196" y="122" font-size="13" style="fill:var(--ink)">bottom edge</text>
+            <text x="238" y="66" font-size="13" font-weight="700" style="fill:var(--purple)">radius</text>
+          </svg>
+          <span style="color:var(--muted)">Side profile, looking along the waterfall edge.
+          You enter the radius for each waterfall edge; if it's smaller than the boxing height /
+          thickness, the face follows the radius then drops straight to the bottom edge.</span></div>
+          <div class="note" id="edgeSummary"></div>
+          <div id="boxingMode"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STEP 4 PANELS ============ -->
+  <section class="step" id="step-panels">
+    <div class="card">
+      <h2>4 · Face panels — split, color, material</h2>
+      <p style="color:var(--muted)">Split the face into separate panels and give each its own color / material.
+      Each panel gets its own line (and its own yardage) on the cut list. Started from a photo?
+      Panels are pulled in from the photo and auto-dimensioned, and each seam asks for verification
+      by measuring from an edge before it lands here.</p>
+      <div class="note" style="margin-top:0"><b>Grain arrows:</b> for materials with a grain / pattern
+      direction, put an arrow on a panel — that arrow is the <b>up-the-roll direction</b>, and the roll
+      layout must lay the piece so its arrow points up the roll. <b>No arrow = direction doesn't
+      matter</b> and the piece may be turned sideways to fit. Panel 1 starts with an ↑ back arrow
+      so you can see it work; clear it if the material has no grain.</div>
+      <div id="panelPhotoNote"></div>
+      <div class="toolbar" id="splitTools">
+        <button data-split="single">Single panel</button>
+        <button data-split="v2">Split left / right</button>
+        <button data-split="h2">Split back / front</button>
+        <button data-split="v3">Three across</button>
+      </div>
+      <div class="grid2">
+        <div class="canvas" id="panelCanvas"></div>
+        <div>
+          <div id="splitSliderWrap" class="hidden">
+            <label class="f">Split position — <span id="splitPctLabel">50</span>%</label>
+            <input type="range" id="splitPct" min="15" max="85" value="50">
+          </div>
+          <div id="panelRows"></div>
+        </div>
+      </div>
+      <div id="grainOther"></div>
+    </div>
+  </section>
+
+  <!-- ============ STEP 5 CUT LIST ============ -->
+  <section class="step" id="step-cut">
+    <div class="card">
+      <h2>5 · Cut list &amp; materials list</h2>
+      <p style="color:var(--muted)" id="cutIntro"></p>
+      <div class="toolbar">
+        <button id="printBtn">🖨 Printable sheet<small>cut list, materials, board feet, layout</small></button>
+        <button id="copyCutBtn">Copy cut list<small>plain text, fractions and all</small></button>
+        <button id="shareCutBtn">Share cut list<small>text / message / mail</small></button>
+      </div>
+      <div class="ok hidden" id="cutShareMsg"></div>
+      <div id="printPreview" class="hidden"></div>
+      <div id="cutTable"></div>
+      <div id="cutFlags"></div>
+      <h3>Foam to order — both ways (board feet) &amp; board</h3>
+      <p style="color:var(--muted)">Order it <b>cut to shape</b>, or order a <b>blank sheet</b>
+      (rectangle block) and cut it yourselves — both amounts are figured.</p>
+      <div id="foamBoard"></div>
+      <h3>Material layout on the roll</h3>
+      <p style="color:var(--muted)">How every cut piece patterns onto the roll width, with
+      <b>¼″ minimum between parts</b>. Yardage below comes from this layout length, rounded up
+      to the nearest ¼ yard. Shaped pieces (trapezoid / triangle / curve / radius profile) are
+      laid out by their bounding rectangle. A piece with a <b>grain arrow</b> is
+      laid so its arrow points <b>up the roll</b> (↑ on the layout) and is never turned against
+      it; a piece with <b>no arrow</b> may be turned sideways if that fits the roll better.
+      <b>Continuous boxing</b> (the 3 other edges plus zipper hem, when there's a zipper
+      and boxing to carry it — wrap-and-fold has no boxing, so no hem is figured there)
+      patterns as one long strip up the length of the roll (other pieces
+      nest beside it), with the separate zipper-edge boxing nesting beside it;
+      split-at-corners pieces nest across
+      the roll. Dacron patterns on its own <b>36″ width</b>.</p>
+      <div id="layout"></div>
+      <h3>Materials list — yardage by material</h3>
+      <div class="yard" id="yardage"></div>
+    </div>
+  </section>
+
+  <!-- ============ STEP 6 VERDICT ============ -->
+  <section class="step" id="step-review">
+    <div class="card">
+      <h2>6 · Review &amp; open questions</h2>
+      <h3>What you just tapped through</h3>
+      <ul class="summary-list" id="reviewSummary"></ul>
+      <h3>Overall</h3>
+      <div class="chips" id="verdictChips">
+        <button class="chip" data-verdict="Works — build it like this">Works — build it like this</button>
+        <button class="chip" data-verdict="Works with changes">Works with changes</button>
+        <button class="chip" data-verdict="Wrong direction">Wrong direction</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Rules now baked in — check I got them right</h3>
+      <ul class="summary-list">
+        <li><b>Boxing:</b> a simple option — <b>continuous</b> (the default) or
+        <b>split at corners</b> (one piece per edge). <b>If there is a zipper, that edge is a
+        separate boxing piece</b> — the continuous piece is the <b>3 other edges plus the zipper
+        hem</b> for its length. A waterfall edge ends the continuous strip on its own, since the
+        face wraps that side. Continuous boxing patterns as one long strip up the roll.</li>
+        <li><b>Zipper:</b> length = selected edge − 1″ on each end, in its own separate boxing
+        piece; the hem on the main boxing overlaps the zipper 2″ at each end
+        (+2″ hem allowance at each end of the main strip); zipper size
+        selectable (#4 / #5 / #6 / #8 / #10).
+        <b>No seam allowance between the zipper boxing and the normal boxing</b> where they
+        meet, but seam allowance <b>yes on the long edges</b> of the boxing (top and bottom).
+        <b>Wrap-and-fold has no boxing, so no zipper hem is figured there.</b></li>
+        <li><b>Curved front:</b> the entered depth is to the curve chord — the
+        <b>curve bulge past the chord is included</b> in the face, bottom, and board
+        depth (and the foam blank sheet), so those pieces reach the front of the curve.</li>
+        <li><b>Waterfall:</b> boxing radiused perpendicular to the waterfall edge; you enter the
+        radius for that edge and the face follows it down to the bottom edge — no separate boxing
+        or top welt on that edge, boxing strip ends cut to the radius profile.</li>
+        <li><b>Foam:</b> foam thickness entered; amount required to order given
+        both ways in board feet — <b>cut to shape</b> (thickness × actual shape area ÷ 144) and
+        <b>blank sheet</b> (thickness × bounding rectangle ÷ 144, the block you cut yourselves).
+        Board stays a normal cut dimension.</li>
+        <li><b>Dacron:</b> just added to the materials list — <b>36″ wide, by the yard</b> —
+        and it doesn't change any dimensions (foam or cut sizes stay as figured).</li>
+        <li><b>Grain arrows:</b> an arrow on a panel marks the <b>up-the-roll direction</b> for
+        that piece; the layout lays it arrow-up and never turns it against the grain.
+        <b>No arrow = direction doesn't matter</b>, so the piece may turn sideways to fit.</li>
+        <li><b>Layout:</b> every piece patterned on the roll with ¼″ minimum between parts;
+        yardage comes from the layout length.</li>
+        <li><b>Names &amp; height:</b> box cushion = material-backed, enter boxing height;
+        board cushion = board-backed, enter thickness including the board.</li>
+        <li><b>Panels from photo:</b> pulled in and auto-dimensioned, then each seam is verified
+        by measuring from an edge.</li>
+      </ul>
+    </div>
+    <div class="q">
+      <h3>Question 1 — Foam sizing</h3>
+      <p>Is foam cut to the exact final footprint, or over/under-sized (compression fit)?</p>
+      <textarea id="qFoam" placeholder="e.g. foam cut ½″ over all round…"></textarea>
+    </div>
+    <div class="q">
+      <h3>Question 2 — Dacron figuring &amp; grain arrows</h3>
+      <p>Dacron yardage here is figured as one wrap piece covering the top of the foam and
+      folding down the sides (footprint + foam thickness each side), patterned on the 36″ width.
+      Is that how you'd figure it, or full wrap / top only / flat yardage? And grain arrows:
+      are ↑ ↓ ← → per panel enough, and do you want arrows on the boxing / bottom / welt strip
+      too (they're included here, under the face panels on step 4)?</p>
+      <textarea id="qLayout" placeholder="Optional"></textarea>
+    </div>
+    <div class="q">
+      <h3>Anything else wrong or missing?</h3>
+      <p>Welt strip width, roll widths you actually buy, board-cushion sewn-boxing bottom
+      allowance — anything still guessed at that you want done your way.</p>
+      <textarea id="qOther" placeholder="Optional"></textarea>
+    </div>
+
+    <button class="btn primary wide" id="copySummary">Copy my choices &amp; answers</button>
+    <p style="color:var(--muted)">Then paste it into our chat. The cushion itself auto-saves on
+    this device (and named jobs stay in the Jobs list at the top), so closing the page
+    doesn't lose it.</p>
+    <div class="ok hidden" id="copiedMsg">Copied — paste it in the chat and I'll build from that.</div>
+  </section>
+</main>
+<div id="printSheet" aria-hidden="true"></div>
+
+<div class="bottombar">
+  <div class="inner">
+    <button class="btn" id="navBack">← Back</button>
+    <span class="stepcount" id="stepCount"></span>
+    <button class="btn primary" id="navNext">Next →</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ---------- state ---------- */
+var S = {
+  step: 0, inCamera: false, camStep: 0,
+  backing: "vinyl", seam: 0.5, welt: "yes",
+  staple: 2, zipperSize: "#6",
+  /* thickness = boxing height on a box cushion, thickness incl. board on a board cushion */
+  thickness: 4, fabricWidth: 54,
+  mainMaterial: "Boxing / backing", weltWidth: "",
+  shape: "rect",
+  dims: { w: 48, d: 24, back: 36, apex: 24, radius: 60 },
+  edges: { front: "welt", back: "zipper", left: "", right: "" },
+  edgeRadius: { front: 2, back: 2, left: 2, right: 2 },
+  /* Boxing option: "continuous" (default - one piece around the other
+     edges; a zipper edge is always its own separate boxing piece)
+     or "split" (split at corners - one piece per edge). */
+  boxing: "continuous",
+  foamThickness: 4, dacron: "yes",
+  selEdge: "front",
+  split: "single", splitPct: 50,
+  panels: [
+    { color: "#1f4a73", colorName: "Navy", material: "Face — Navy vinyl", grain: "N" },
+    { color: "#8a3324", colorName: "Burgundy", material: "Face — Burgundy vinyl", grain: "" },
+    { color: "#3f5a3a", colorName: "Forest", material: "Face — Forest vinyl", grain: "" }
+  ],
+  /* grain arrow per piece: "" = no arrow, direction doesn't matter.
+     Face/bottom: N=back S=front W=left E=right. Boxing/welt strip: along/across the piece. */
+  grainOther: { bottom: "", boxing: { front: "", back: "", left: "", right: "" }, welt: "" },
+  jobName: "",
+  /* Camera: traced points are in photo pixel coordinates (camImgW x camImgH).
+     The photo itself is not saved with a job (too big for browser storage);
+     the trace, scale entries, and seam marks are. */
+  camPhotoSrc: "", camImgW: 860, camImgH: 600,
+  cam: { mode: "trace", points: [], closed: true, curveSeg: -1, bulge: null, seamPts: [],
+         knownSeg: -1, secondSeg: -1, knownLen: "", secondLen: "", angle: 90,
+         useSecond: false, corrected: false, panelVerify: "", panelVerified: false,
+         photoName: "" },
+  photoPanels: null,
+  verdict: ""
+};
+var STEPS = [
+  { id: "options", label: "Options" }, { id: "draw", label: "Draw" },
+  { id: "edges", label: "Edges" }, { id: "panels", label: "Panels" },
+  { id: "cut", label: "Cut list" }, { id: "review", label: "Review" }
+];
+var FEAT = { welt: { label: "Welt", color: "#d97706" }, zipper: { label: "Zipper", color: "#0f766e" },
+             waterfall: { label: "Waterfall", color: "#7c3aed" } };
+var SWATCHES = [
+  ["#1f4a73","Navy"],["#2b2f36","Charcoal"],["#8a3324","Burgundy"],["#3f5a3a","Forest"],
+  ["#b08968","Tan"],["#7d8590","Gray"],["#e8e3d8","Cream"],["#111111","Black"]
+];
+function $(id){ return document.getElementById(id); }
+/* Measurements the way they're read off a tape: 24½, 24 1/2, 24-1/2, ½,
+   24.5 all parse; results print as fractions to the nearest 1/16. */
+var FRAC_GLYPHS = {"\u215b":"1/8","\u00bc":"1/4","\u215c":"3/8","\u00bd":"1/2",
+  "\u215d":"5/8","\u00be":"3/4","\u215e":"7/8","\u2153":"1/3","\u2154":"2/3"};
+function parseMeasure(v){
+  if (typeof v === "number") return v;
+  if (v == null) return NaN;
+  var t = String(v).trim().replace(/[\u2033"\u201d]/g,"")
+    .replace(/\s*(inches|inch|in)$/i,"").trim();
+  if (!t) return NaN;
+  Object.keys(FRAC_GLYPHS).forEach(function(g){
+    t = t.split(g).join(" " + FRAC_GLYPHS[g] + " ");
+  });
+  t = t.replace(/(\d)\s*-\s*(\d+\s*\/)/g, "$1 $2").replace(/\s+/g," ").trim();
+  var m = t.match(/^([+-]?\d+(?:\.\d+)?)?\s*(\d+)\s*\/\s*(\d+)$/);
+  if (m){
+    var den = parseInt(m[3],10);
+    if (!den) return NaN;
+    var whole = m[1] ? parseFloat(m[1]) : 0;
+    var sign = whole < 0 ? -1 : 1;
+    return whole + sign * parseInt(m[2],10) / den;
+  }
+  if (/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(t)) return parseFloat(t);
+  return NaN;
+}
+function num(v, fb){ var n = parseMeasure(v); return isFinite(n) ? n : fb; }
+function fmtIn(x){
+  if (!isFinite(x)) return "?";
+  var sign = x < 0 ? "-" : "";
+  var six = Math.round(Math.abs(x) * 16), whole = Math.floor(six / 16), rem = six % 16;
+  var fr = "";
+  if (rem){
+    var glyph = {2:"\u215b",4:"\u00bc",6:"\u215c",8:"\u00bd",10:"\u215d",12:"\u00be",14:"\u215e"}[rem];
+    if (glyph) fr = glyph;
+    else { var g = rem % 2 === 0 ? 2 : 1; fr = (rem/g) + "\u2044" + (16/g); }
+  }
+  if (whole === 0) return sign + (fr || "0") + "\u2033";
+  return sign + whole + (fr ? " " + fr : "") + "\u2033";
+}
+function fmtMeasurePlain(x){ return fmtIn(x).replace(/\u2033$/,""); }
+/* Fraction buttons under every measurement field: type 24, tap ½. */
+function enhanceMeasureInputs(root){
+  var scope = root || document;
+  Array.prototype.forEach.call(scope.querySelectorAll("input.measure"), function(inp){
+    if (inp.getAttribute("data-frac")) return;
+    inp.setAttribute("data-frac","1");
+    if (!inp.getAttribute("aria-label")){
+      var prev=inp.previousElementSibling;
+      if (prev&&prev.tagName==="LABEL"&&prev.childNodes.length)
+        inp.setAttribute("aria-label",prev.childNodes[0].textContent.trim());
+    }
+    var pad = document.createElement("div");
+    pad.className = "fracpad";
+    pad.setAttribute("aria-label","Fraction buttons");
+    [["\u215b",1/8],["\u00bc",1/4],["\u215c",3/8],["\u00bd",1/2],
+     ["\u215d",5/8],["\u00be",3/4],["\u215e",7/8]].forEach(function(fr){
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = fr[0];
+      b.setAttribute("aria-label","Add " + fr[0] + " inch");
+      b.addEventListener("mousedown", function(e){ e.preventDefault(); });
+      b.onclick = function(){
+        var cur = parseMeasure(inp.value);
+        var whole = isFinite(cur) ? Math.floor(Math.abs(cur)) : 0;
+        inp.value = (whole ? whole + " " : "") + fr[0];
+        inp.dispatchEvent(new Event("input", {bubbles:true}));
+        inp.focus();
+      };
+      pad.appendChild(b);
+    });
+    inp.parentNode.insertBefore(pad, inp.nextSibling);
+    inp.addEventListener("blur", function(){
+      var v = parseMeasure(inp.value);
+      if (isFinite(v)) inp.value = fmtMeasurePlain(v);
+    });
+  });
+}
+/* Foam is ordered by the board foot, two ways: cut to shape (actual shape
+   area) or a blank sheet / rectangle block they cut themselves (bounding
+   rectangle). Show both — the amount required to order either way. */
+function shapeArea(){
+  var w=S.dims.w, d=S.dims.d;
+  if (S.shape==="trap") return (w+S.dims.back)/2*d;
+  if (S.shape==="tri") return w*d/2;
+  if (S.shape==="curve"){
+    var R=Math.max(S.dims.radius, w/2+0.01), s=sagitta();
+    var segment=R*R*Math.acos(Math.min(Math.max((R-s)/R,-1),1))-
+      (R-s)*Math.sqrt(Math.max(2*R*s-s*s,0));
+    return w*d+segment;
+  }
+  return w*d;
+}
+function shapeAreaLabel(){
+  var w=S.dims.w, d=S.dims.d;
+  if (S.shape==="trap") return "("+fmtIn(w)+" + "+fmtIn(S.dims.back)+") \u00f7 2 \u00d7 "+fmtIn(d);
+  if (S.shape==="tri") return fmtIn(w)+" \u00d7 "+fmtIn(d)+" \u00f7 2";
+  if (S.shape==="curve") return fmtIn(w)+" \u00d7 "+fmtIn(d)+" + curve bulge "+fmtIn(sagitta())+" deep";
+  return fmtIn(w)+" \u00d7 "+fmtIn(d);
+}
+/* Full footprint depth: on a curved front the entered depth is only to
+   the curve chord, so the bulge (sagitta) past the chord is part of the
+   footprint. Face, bottom, and board depth all include it. */
+function footprintDepth(){
+  return S.dims.d+(S.shape==="curve"?sagitta():0);
+}
+function blankSheetDims(){
+  return { w:S.dims.w, d:footprintDepth() };
+}
+function foamCutBoardFeet(){ return S.foamThickness*shapeArea()/144; }
+function foamBlankBoardFeet(){
+  var b=blankSheetDims();
+  return S.foamThickness*b.w*b.d/144;
+}
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+function fmtYd(y){ return y.toFixed(2).replace(/\.?0+$/,""); }
+/* Grain arrow: the direction on the piece that must point up the roll.
+   No arrow ("") = direction doesn't matter, piece may turn in the layout. */
+function grainLabel(dir,ctx){
+  if (!dir) return "\u2014 no arrow (any direction)";
+  var names = ctx==="face"
+    ? {N:"\u2191 toward back",S:"\u2193 toward front",W:"\u2190 toward left",E:"\u2192 toward right"}
+    : {N:"\u2191 across the piece",S:"\u2193 across the piece",W:"\u2190 along the piece",E:"\u2192 along the piece"};
+  return names[dir]+" \u2014 points up the roll";
+}
+/* Dacron: 36in wide, by the yard, materials-list only - it does not change
+   foam or cut dimensions. Yardage figured as a wrap piece covering the top
+   of the foam and folding down the sides (footprint + foam thickness each
+   side), pieced into strips if it won't fit the 36in width either way. */
+function dacronPieceDims(){
+  var b=blankSheetDims();
+  return { w:b.w+2*S.foamThickness, d:b.d+2*S.foamThickness };
+}
+function dacronPieces(){
+  var pc=dacronPieceDims(), out=[], i;
+  if (Math.min(pc.w,pc.d)<=36) return [{panel:"Dacron wrap",w:pc.w,d:pc.d,grain:""}];
+  var n=Math.ceil(pc.w/36);
+  for(i=0;i<n;i++) out.push({panel:"Dacron wrap strip "+(i+1),w:pc.w/n,d:pc.d,grain:""});
+  return out;
+}
+function dacronYards(){
+  if (S.dacron!=="yes") return 0;
+  var lay=layoutMaterial(dacronPieces(),36);
+  return Math.ceil(lay.length/36*4)/4;
+}
+
+/* ---------- geometry ---------- */
+function sagitta(){ var w=S.dims.w, R=Math.max(S.dims.radius, w/2+0.01);
+  return R - Math.sqrt(Math.max(R*R - (w/2)*(w/2), 0)); }
+function points(){
+  var w=S.dims.w, d=S.dims.d;
+  if (S.shape==="trap"){ var i=(w-S.dims.back)/2; return [[i,0],[w-i,0],[w,d],[0,d]]; }
+  if (S.shape==="tri") return [[S.dims.apex,0],[w,d],[0,d]];
+  return [[0,0],[w,0],[w,d],[0,d]]; /* rect + curve */
+}
+function outlinePath(){
+  var p=points(), w=S.dims.w, d=S.dims.d;
+  if (S.shape==="curve"){
+    return "M"+p[0][0]+","+p[0][1]+" L"+p[1][0]+","+p[1][1]+" L"+p[2][0]+","+p[2][1]+
+      " Q"+(w/2)+","+(d+2*sagitta())+" "+p[3][0]+","+p[3][1]+" Z";
+  }
+  return "M"+p.map(function(q){return q[0]+","+q[1];}).join(" L")+" Z";
+}
+function edgeList(){
+  var p=points(), w=S.dims.w, d=S.dims.d, E=[];
+  function len(a,b){ return Math.hypot(b[0]-a[0], b[1]-a[1]); }
+  function add(id,label,a,b,path,length,mid){
+    E.push({id:id,label:label,a:a,b:b,path:path||("M"+a[0]+","+a[1]+" L"+b[0]+","+b[1]),
+      length:(length!=null?length:len(a,b)),
+      mid:mid||[(a[0]+b[0])/2,(a[1]+b[1])/2]});
+  }
+  if (S.shape==="tri"){
+    add("right","Right slope",p[0],p[1]); add("front","Front (base)",p[1],p[2]);
+    add("left","Left slope",p[2],p[0]);
+  } else if (S.shape==="curve"){
+    var sag=sagitta(), arc=0, prev=p[2], i, t, x, y;
+    for(i=1;i<=40;i++){ t=i/40;
+      x=(1-t)*(1-t)*p[2][0]+2*(1-t)*t*(w/2)+t*t*p[3][0];
+      y=(1-t)*(1-t)*p[2][1]+2*(1-t)*t*(d+2*sag)+t*t*p[3][1];
+      arc+=Math.hypot(x-prev[0],y-prev[1]); prev=[x,y]; }
+    add("back","Back",p[0],p[1]); add("right","Right",p[1],p[2]);
+    add("front","Front (curved)",p[2],p[3],
+      "M"+p[2][0]+","+p[2][1]+" Q"+(w/2)+","+(d+2*sag)+" "+p[3][0]+","+p[3][1],
+      arc,[w/2,d+sag]);
+    add("left","Left",p[3],p[0]);
+  } else {
+    add("back","Back",p[0],p[1]); add("right","Right",p[1],p[2]);
+    add("front","Front",p[2],p[3]); add("left","Left",p[3],p[0]);
+  }
+  return E;
+}
+function shapeName(){ return {rect:"Rectangle",trap:"Trapezoid",tri:"Triangle",curve:"Curved front"}[S.shape]; }
+function backingName(){ return {vinyl:"Box cushion (material-backed)",
+  "wood-sewn":"Board cushion — sewn boxing",
+  "wood-wrap":"Board cushion — wrap-and-fold"}[S.backing]; }
+function isBoard(){ return S.backing!=="vinyl"; }
+function heightLabel(){ return isBoard()?"thickness incl. board":"boxing height"; }
+
+/* ---------- SVG shape ---------- */
+function svgShape(mode){
+  var w=S.dims.w, d=S.dims.d, extra=(S.shape==="curve"?sagitta():0);
+  var pad=Math.max(w,d)*0.20+4, fs=Math.max(w,d)/19;
+  var vb=(-pad)+" "+(-pad)+" "+(w+2*pad)+" "+(d+extra+2*pad);
+  var out='<svg viewBox="'+vb+'" role="img" aria-label="'+shapeName()+' cushion, '+
+    fmtIn(w)+' by '+fmtIn(d)+'">';
+  out+='<defs><clipPath id="clip-'+mode+'"><path d="'+outlinePath()+'"/></clipPath></defs>';
+  if (mode==="panels"){
+    var rects=panelRects(), i;
+    out+='<g clip-path="url(#clip-'+mode+')">';
+    for(i=0;i<rects.length;i++){
+      out+='<rect x="'+rects[i].x+'" y="'+rects[i].y+'" width="'+rects[i].w+'" height="'+rects[i].h+
+        '" fill="'+S.panels[i].color+'"/>';
+    }
+    out+='</g><path d="'+outlinePath()+'" fill="none" stroke="var(--shape-line)" stroke-width="'+(fs/7)+'"/>';
+    for(i=0;i<rects.length;i++){
+      var cx=rects[i].x+rects[i].w/2, cy=rects[i].y+rects[i].h/2;
+      out+='<text x="'+cx+'" y="'+(S.panels[i].grain?cy-fs*0.85:cy)+
+        '" font-size="'+fs+'" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">Panel '+(i+1)+'</text>';
+      if (S.panels[i].grain){
+        var ang={N:0,E:90,S:180,W:-90}[S.panels[i].grain], ay=cy+fs*1.05;
+        out+='<text x="'+cx+'" y="'+ay+'" font-size="'+(fs*1.7)+'" font-weight="800" fill="#fff"'+
+          ' stroke="rgba(0,0,0,0.5)" stroke-width="'+(fs/7)+'" style="paint-order:stroke"'+
+          ' text-anchor="middle" dominant-baseline="middle" transform="rotate('+ang+' '+cx+' '+ay+')">\u2191</text>';
+      }
+    }
+  } else {
+    out+='<path d="'+outlinePath()+'" fill="var(--shape-fill)" stroke="var(--shape-line)" stroke-width="'+(fs/7)+'"/>';
+  }
+  if (mode==="draw"){
+    /* width + depth dimension lines */
+    var dy=-pad*0.45, dx=-pad*0.45;
+    out+='<g stroke="var(--muted)" stroke-width="'+(fs/12)+'">';
+    out+='<line x1="0" y1="'+dy+'" x2="'+w+'" y2="'+dy+'"/>';
+    out+='<line x1="'+dx+'" y1="0" x2="'+dx+'" y2="'+d+'"/></g>';
+    out+='<text x="'+(w/2)+'" y="'+(dy-fs*0.35)+'" font-size="'+fs+'" fill="var(--ink)" font-weight="700" text-anchor="middle">'+
+      (S.shape==="trap"?"Front ":"")+fmtIn(w)+'</text>';
+    out+='<text x="'+(dx-fs*0.4)+'" y="'+(d/2)+'" font-size="'+fs+'" fill="var(--ink)" font-weight="700" text-anchor="middle" transform="rotate(-90 '+(dx-fs*0.4)+' '+(d/2)+')">'+fmtIn(d)+'</text>';
+    if (S.shape==="trap")
+      out+='<text x="'+(w/2)+'" y="'+(fs*1.25)+'" font-size="'+(fs*0.85)+'" fill="var(--ink)" text-anchor="middle">Back '+fmtIn(S.dims.back)+'</text>';
+    if (S.shape==="curve")
+      out+='<text x="'+(w/2)+'" y="'+(d/2)+'" font-size="'+(fs*0.9)+'" fill="var(--ink)" text-anchor="middle">Radius '+fmtIn(S.dims.radius)+'</text>';
+    var ang=cornerAngles();
+    if (ang) out+='<text x="'+(w/2)+'" y="'+(d-fs*0.7)+'" font-size="'+(fs*0.85)+'" fill="var(--muted)" text-anchor="middle">'+ang+'</text>';
+  }
+  if (mode==="edges"){
+    edgeList().forEach(function(e){
+      var f=S.edges[e.id], col=f?FEAT[f].color:"transparent";
+      if (f) out+='<path d="'+e.path+'" fill="none" stroke="'+col+'" stroke-width="'+(fs/3.2)+'" stroke-linecap="round"/>';
+      if (S.selEdge===e.id)
+        out+='<path d="'+e.path+'" fill="none" stroke="var(--ink)" stroke-width="'+(fs/9)+'" stroke-dasharray="'+(fs/2.4)+' '+(fs/3)+'"/>';
+      out+='<path d="'+e.path+'" fill="none" stroke="transparent" stroke-width="'+(fs*1.5)+
+        '" data-edge="'+e.id+'" style="cursor:pointer"><title>'+e.label+' edge</title></path>';
+      var ly=e.mid[1]+(e.id==="front"?fs*1.15:(e.id==="back"?-fs*0.65:0));
+      var lx=e.mid[0]+(e.id==="left"?-fs*0.4:(e.id==="right"?fs*0.4:0));
+      var anch=e.id==="left"?"end":(e.id==="right"?"start":"middle");
+      out+='<text x="'+lx+'" y="'+ly+'" font-size="'+(fs*0.85)+'" font-weight="700" fill="var(--ink)" text-anchor="'+anch+'">'+
+        e.label.split(" ")[0]+(f?" · "+FEAT[f].label:"")+'</text>';
+    });
+  }
+  out+='</svg>';
+  return out;
+}
+function cornerAngles(){
+  var d=S.dims.d;
+  if (S.shape==="trap"){
+    var inset=Math.max((S.dims.w-S.dims.back)/2,0.001);
+    var a=Math.atan2(d,inset)*180/Math.PI;
+    return "Front corners "+a.toFixed(0)+"° · back corners "+(180-a).toFixed(0)+"°";
+  }
+  if (S.shape==="tri"){
+    var l=Math.atan2(d,Math.max(S.dims.apex,0.001))*180/Math.PI;
+    var r=Math.atan2(d,Math.max(S.dims.w-S.dims.apex,0.001))*180/Math.PI;
+    return "Base angles "+l.toFixed(0)+"° / "+r.toFixed(0)+"° · apex "+(180-l-r).toFixed(0)+"°";
+  }
+  return "";
+}
+
+/* ---------- panels ---------- */
+function panelCount(){ return S.split==="single"?1:(S.split==="v3"?3:2); }
+function panelRects(){
+  var w=S.dims.w, d=S.dims.d+(S.shape==="curve"?sagitta():0), p=S.splitPct/100;
+  if (S.split==="v2") return [{x:0,y:0,w:w*p,h:d},{x:w*p,y:0,w:w*(1-p),h:d}];
+  if (S.split==="h2") return [{x:0,y:0,w:w,h:d*p},{x:0,y:d*p,w:w,h:d*(1-p)}];
+  if (S.split==="v3") return [{x:0,y:0,w:w/3,h:d},{x:w/3,y:0,w:w/3,h:d},{x:2*w/3,y:0,w:w/3,h:d}];
+  return [{x:0,y:0,w:w,h:d}];
+}
+function panelFinalSizes(){
+  var w=S.dims.w, d=S.dims.d, p=S.splitPct/100;
+  /* Curved front: panels that reach the front include the curve bulge
+     past the chord in their depth. On a back/front split only the front
+     panel carries it; the back panel stays at its share of chord depth. */
+  var bulge=(S.shape==="curve"?sagitta():0), full=d+bulge;
+  if (S.split==="v2") return [{x:0,y:0,w:w*p,d:full},{x:w*p,y:0,w:w*(1-p),d:full}];
+  if (S.split==="h2") return [{x:0,y:0,w:w,d:d*p},{x:0,y:d*p,w:w,d:d*(1-p)+bulge}];
+  if (S.split==="v3") return [{x:0,y:0,w:w/3,d:full},{x:w/3,y:0,w:w/3,d:full},{x:2*w/3,y:0,w:w/3,d:full}];
+  return [{x:0,y:0,w:w,d:full}];
+}
+
+/* ---------- cut list ---------- */
+function waterfallSides(){
+  return edgeList().filter(function(e){return S.edges[e.id]==="waterfall";})
+    .map(function(e){return e.id;});
+}
+/* Face profile over a waterfall edge: flat top, then the entered radius R,
+   then straight down to the bottom edge if R < height. The footprint already
+   includes the curve's horizontal projection, so the face piece grows by
+   (arc + straight drop - projection) beyond final size on that side. */
+function wfProfile(R,t){
+  R=Math.max(num(R,0),0);
+  if (R<=0) return {R:0,proj:0,arc:0,straight:t,extra:t};
+  if (R<t){ var arc=Math.PI*R/2;
+    return {R:R,proj:R,arc:arc,straight:t-R,extra:arc+(t-R)-R}; }
+  var proj=Math.sqrt(Math.max(2*R*t-t*t,0)), arc2=R*Math.acos(Math.min((R-t)/R,1));
+  return {R:R,proj:proj,arc:arc2,straight:0,extra:arc2-proj};
+}
+/* Boxing pieces, per the boxing option: "continuous" = ONE strip around
+   the other edges (default); "split" = split at corners, one piece per
+   edge. Either way a ZIPPER edge is always a SEPARATE boxing piece - so
+   with a zipper the continuous piece is the 3 other edges plus the zipper
+   hem for its length (hem flap overlaps the zipper 2in at each end, so
+   +2in at each end of the main strip). A waterfall edge takes no boxing
+   (the face wraps that side) and ends the continuous strip.
+   NO seam allowance between zipper boxing and normal boxing where they
+   meet - neither piece gets end seam at that junction. Seam allowance
+   DOES go on the long edges (top/bottom of the boxing, figured into the
+   boxing height in cutRows), and on ends that join normal boxing to
+   normal boxing (split-at-corners joins, the continuous loop join).
+   Strip length = edges it covers + seam at each end that is not a
+   zipper-to-normal junction + 2in zipper hem at each end of the normal
+   boxing that meets a zipper edge. */
+function boxingPieces(){
+  if (S.backing==="wood-wrap") return [];
+  var E=edgeList(), n=E.length, pieces=[];
+  function isWf(e){ return S.edges[e.id]==="waterfall"; }
+  function isZip(e){ return S.edges[e.id]==="zipper"; }
+  function makePiece(edges,loop){
+    var firstIdx=E.indexOf(edges[0]), lastIdx=E.indexOf(edges[edges.length-1]);
+    var before=E[(firstIdx+n-1)%n], after=E[(lastIdx+1)%n];
+    var zipperPiece=edges.length===1&&isZip(edges[0]);
+    var edgeLength=edges.reduce(function(a,e){return a+e.length;},0);
+    var waterfallEnds=[], hemEnds=[], seamEnds=[], noSeamEnds=[];
+    if (loop){
+      /* the strip joins itself: seam allowance at both ends of the join */
+      seamEnds=[before,after];
+    } else {
+      if (isWf(before)) waterfallEnds.push(before);
+      if (isWf(after)&&after!==before) waterfallEnds.push(after);
+      /* zipper hem lives on the adjoining (non-zipper) boxing: each end
+         meeting a zipper edge extends 2in to overlap the zipper end.
+         In split mode that is +2in on each neighbouring piece; in
+         continuous mode both ends of the main strip get it (+4in). */
+      if (!zipperPiece){
+        /* count ENDS, not distinct edges: with one zipper the main strip
+           meets that same zipper edge at both ends and gets hem at both */
+        if (isZip(before)) hemEnds.push(before);
+        if (isZip(after)) hemEnds.push(after);
+      }
+      /* End seam allowance: none where zipper boxing meets normal boxing
+         (either side of that junction), seam on every other end. The
+         long edges always keep their seam - see boxing height. */
+      [before,after].forEach(function(nb){
+        var zipperToNormal = zipperPiece
+          ? (!isZip(nb)&&!isWf(nb))   /* zipper piece end meeting normal boxing */
+          : isZip(nb);                /* normal piece end meeting zipper boxing */
+        if (zipperToNormal) noSeamEnds.push(nb); else seamEnds.push(nb);
+      });
+    }
+    return { edges:edges, loop:loop, firstEdge:edges[0].id,
+      edgeNames:edges.map(function(e){return e.label.toLowerCase();}).join(" + "),
+      edgeLength:edgeLength, zipperPiece:zipperPiece,
+      waterfallEnds:waterfallEnds, hemEnds:hemEnds,
+      seamEnds:seamEnds, noSeamEnds:noSeamEnds,
+      stripLength:edgeLength+seamEnds.length*S.seam+2*hemEnds.length };
+  }
+  if (S.boxing==="split"){
+    E.forEach(function(e){ if (!isWf(e)) pieces.push(makePiece([e],false)); });
+  } else if (!E.some(isWf)&&!E.some(isZip)){
+    pieces.push(makePiece(E.slice(),true));
+  } else {
+    /* continuous, but waterfall and zipper edges break the strip:
+       zipper edges become their own separate piece, waterfall edges
+       take none, the remaining edges run as one continuous piece
+       (more than one run only if breaks disconnect it). */
+    var start=0, i, e, run=[];
+    for(i=0;i<n;i++){
+      if (!isWf(E[i])&&!isZip(E[i])&&(isWf(E[(i+n-1)%n])||isZip(E[(i+n-1)%n]))){ start=i; break; }
+    }
+    function flush(){ if (run.length){ pieces.push(makePiece(run,false)); run=[]; } }
+    for(i=0;i<n;i++){
+      e=E[(start+i)%n];
+      if (isWf(e)){ flush(); continue; }
+      if (isZip(e)){ flush(); pieces.push(makePiece([e],false)); continue; }
+      run.push(e);
+    }
+    flush();
+  }
+  pieces.forEach(function(pc){
+    pc.label=pc.zipperPiece
+      ? "Boxing \u2014 "+pc.edgeNames+" edge (zipper, separate piece)"
+      : S.boxing==="split"
+        ? "Boxing \u2014 "+pc.edgeNames+" edge"
+        : pc.loop
+          ? "Boxing \u2014 continuous, one piece (all the way around)"
+          : "Boxing \u2014 continuous ("+pc.edgeNames+")";
+  });
+  return pieces;
+}
+function cutRows(){
+  var rows=[], flags=[], seam=S.seam, t=S.thickness, ext=t+S.staple;
+  var sizes=panelFinalSizes(), i;
+  var bounding=(S.shape!=="rect");
+  var wf=waterfallSides();
+  var wfJoin=isBoard()?S.staple:seam;
+  for(i=0;i<sizes.length;i++){
+    var s=sizes[i], cw, cd, formula, wfNotes=[];
+    var touches={ left:s.x<0.01, right:s.x+s.w>S.dims.w-0.01,
+                  back:s.y<0.01, front:s.y+s.d>S.dims.d-0.01 };
+    var eL,eR,eB,eF;
+    if (S.backing==="wood-wrap"){
+      eL=touches.left?ext:seam; eR=touches.right?ext:seam;
+      eB=touches.back?ext:seam; eF=touches.front?ext:seam;
+      formula="final "+fmtIn(s.w)+" \u00d7 "+fmtIn(s.d)+" + thickness incl. board "+fmtIn(t)+
+        " + staple margin "+fmtIn(S.staple)+" on wrap sides"+
+        (sizes.length>1?" + seam "+fmtIn(seam)+" at panel joins":"")+
+        " \u2014 corner fold/notch rule TBD";
+    } else {
+      eL=eR=eB=eF=seam;
+      formula="final "+fmtIn(s.w)+" \u00d7 "+fmtIn(s.d)+" + seam "+fmtIn(seam)+" all round"+
+        (bounding?" \u2014 cut to the "+shapeName().toLowerCase()+" shape; size shown is the bounding box":"");
+    }
+    wf.forEach(function(side){
+      if (!touches[side]) return;
+      var pr=wfProfile(S.edgeRadius[side],t), add=pr.extra+wfJoin;
+      if (side==="left") eL=add; if (side==="right") eR=add;
+      if (side==="back") eB=add; if (side==="front") eF=add;
+      wfNotes.push(side+" R "+fmtIn(pr.R)+" (+"+fmtIn(pr.extra)+" profile allowance"+
+        (pr.straight>0.01?", incl. "+fmtIn(pr.straight)+" straight drop below the curve":"")+")");
+    });
+    if (S.shape==="curve"&&touches.front)
+      formula+=" \u00b7 depth includes the "+fmtIn(sagitta())+
+        " curve bulge past the chord ("+fmtIn(S.dims.d)+" chord depth + bulge)";
+    if (wfNotes.length)
+      formula+=" \u00b7 waterfall "+wfNotes.join(" + ")+": face follows the entered radius"+
+        " down to the bottom edge, + "+(isBoard()?"staple margin "+fmtIn(S.staple)+" underneath"
+        :"seam "+fmtIn(seam)+" to the bottom panel")+
+        " on that side (replaces the normal "+(S.backing==="wood-wrap"?"wrap":"seam")+" allowance there)";
+    cw=s.w+eL+eR; cd=s.d+eB+eF;
+    rows.push({panel:"Face panel "+(i+1)+(S.backing==="wood-wrap"?" (wrap piece)":""),
+      material:S.panels[i].material, qty:1, w:cw, d:cd, formula:formula, fabric:true,
+      grain:S.panels[i].grain||"", grainCtx:"face"});
+  }
+  if (wf.indexOf("front")>=0&&wf.indexOf("back")>=0&&
+      wfProfile(S.edgeRadius.front,t).proj+wfProfile(S.edgeRadius.back,t).proj>S.dims.d)
+    flags.push("Front + back waterfall radii overlap \u2014 no flat top left between the curves. Check radii / depth.");
+  if (wf.indexOf("left")>=0&&wf.indexOf("right")>=0&&
+      wfProfile(S.edgeRadius.left,t).proj+wfProfile(S.edgeRadius.right,t).proj>S.dims.w)
+    flags.push("Left + right waterfall radii overlap \u2014 no flat top left between the curves. Check radii / width.");
+  if (S.backing==="vinyl"){
+    rows.push({panel:"Bottom (material backing)", material:S.mainMaterial, qty:1,
+      w:S.dims.w+2*seam, d:footprintDepth()+2*seam, fabric:true,
+      grain:S.grainOther.bottom||"", grainCtx:"face",
+      formula:"final "+fmtIn(S.dims.w)+" \u00d7 "+fmtIn(footprintDepth())+" + seam "+fmtIn(seam)+" all round"+
+        (S.shape==="curve"?" \u00b7 depth includes the "+fmtIn(sagitta())+
+          " curve bulge past the "+fmtIn(S.dims.d)+" chord":"")+
+        (bounding?" \u2014 bounding box, cut to shape":"")+
+        (wf.length?" \u00b7 waterfall face sews to this bottom edge":"")});
+  }
+  if (S.backing!=="wood-wrap"){
+    var boxH, boxFormula;
+    if (S.backing==="vinyl"){
+      boxH=t+2*seam;
+      boxFormula="boxing height "+fmtIn(t)+" + seam "+fmtIn(seam)+
+        " on each long edge (top and bottom)";
+    } else {
+      boxH=t+seam+S.staple;
+      boxFormula="thickness incl. board "+fmtIn(t)+" + seam "+fmtIn(seam)+
+        " on the top long edge (at face) + staple margin "+fmtIn(S.staple)+
+        " on the bottom long edge (under board)";
+    }
+    /* Boxing: continuous by default, or split at corners - whichever the
+       boxing option says. A zipper edge is a separate boxing piece; the
+       continuous piece is the other edges plus the zipper hem.
+       Waterfall edges take no boxing. */
+    var pieces=boxingPieces();
+    pieces.forEach(function(pc){
+      var note="";
+      if (pc.hemEnds.length===2)
+        note=" + zipper hem 2\u2033 at each end (+4\u2033 total) \u2014 hem flap overlaps "+
+          "the zipper 2\u2033 at each end";
+      else if (pc.hemEnds.length===1)
+        note=" + zipper hem 2\u2033 at the "+pc.hemEnds[0].label.toLowerCase()+
+          " end \u2014 hem flap overlaps that end of the zipper 2\u2033";
+      if (pc.zipperPiece)
+        note+=" \u00b7 zipper "+fmtIn(pc.edges[0].length-2)+" in this piece (edge \u2212 1\u2033 each end)"+
+          (pieces.some(function(q){return q.hemEnds.length;})
+            ? "; the hem on the adjoining boxing covers its ends"
+            : "; no adjoining boxing to carry the hem \u2014 check the hem") ;
+      if (pc.waterfallEnds.length){
+        var prs=pc.waterfallEnds.map(function(e){
+          return e.label.toLowerCase()+" R "+fmtIn(num(S.edgeRadius[e.id],0))+
+            " (top "+fmtIn(wfProfile(S.edgeRadius[e.id],t).proj)+" shorter than bottom)"; });
+        note+=" \u00b7 end"+(pc.waterfallEnds.length>1?"s":"")+
+          " toward the waterfall edge cut to the radius profile"+
+          " (boxing radiused perpendicular to the waterfall edge: "+prs.join(", ")+
+          ") \u2014 bounding size shown";
+      }
+      /* End seam wording: no seam allowance between zipper boxing and
+         normal boxing; seam stays on the long edges (height) and on
+         normal-to-normal end joins. */
+      var seamNote;
+      if (pc.loop)
+        seamNote=" + seam "+fmtIn(seam)+" at each end where the strip joins itself";
+      else if (pc.noSeamEnds.length===2)
+        seamNote=" + no seam allowance at either end where it meets the "+
+          (pc.zipperPiece?"normal":"zipper")+" boxing";
+      else if (pc.noSeamEnds.length===1)
+        seamNote=" + seam "+fmtIn(seam)+" at the "+
+          pc.seamEnds[0].label.toLowerCase()+" end only"+
+          " \u2014 no seam allowance where it meets the "+
+          (pc.zipperPiece?"normal":"zipper")+" boxing";
+      else
+        seamNote=" + seam "+fmtIn(seam)+" at each end";
+      rows.push({panel:pc.label, material:S.mainMaterial, qty:1,
+        w:pc.stripLength, d:boxH, fabric:true,
+        grain:S.grainOther.boxing[pc.firstEdge]||"", grainCtx:"strip",
+        formula:(pc.zipperPiece?"separate boxing for the zipper edge: "
+          :S.boxing==="split"?"split at corners: "
+          :pc.loop?"continuous \u2014 one strip all the way around: "
+          :pc.hemEnds.length?"continuous \u2014 the "+pc.edges.length+" other edge"+
+            (pc.edges.length===1?"":"s")+" plus zipper hem: "
+          :"continuous \u2014 one strip around the non-waterfall edges: ")+
+          pc.edges.map(function(e){
+            return e.label.toLowerCase()+" "+fmtIn(e.length); }).join(" + ")+
+          " = "+fmtIn(pc.edgeLength)+seamNote+note+" \u00b7 height: "+boxFormula});
+    });
+    edgeList().forEach(function(e){
+      if (S.edges[e.id]!=="waterfall") return;
+      rows.push({panel:"Boxing \u2014 "+e.label.toLowerCase()+" edge (waterfall)",
+        material:S.mainMaterial, qty:1, w:null, d:null, fabric:false,
+        sizeText:"\u2014 no separate boxing \u2014",
+        formula:"face follows the entered radius R "+fmtIn(num(S.edgeRadius[e.id],0))+
+          " down to the bottom edge; that length is figured into the face panel above"+
+          (pieces.length?" \u00b7 the boxing strip ends at this edge":"")});
+    });
+    pieces.forEach(function(pc){
+      if (S.boxing==="continuous"&&!pc.zipperPiece&&pc.stripLength>S.fabricWidth)
+        flags.push("Continuous boxing ("+pc.edgeNames+
+          (pc.hemEnds.length?", plus zipper hem":"")+") is one piece "+
+          fmtIn(pc.stripLength)+" long, so it patterns up the length of the "+
+          fmtIn(S.fabricWidth)+" roll and drives that material's yardage "+
+          "(the separate zipper-edge boxing and other pieces nest beside it). "+
+          "Switch boxing to \u201csplit at corners\u201d if you'd rather seam it "+
+          "so it fits across the roll.");
+    });
+  } else {
+    flags.push("Wrap-and-fold: no separate boxing pieces. Corners fold under the board \u2014 "+
+      "confirm whether you want corner notches figured into the cut."+
+      (wf.length?" Waterfall side wraps the radius profile instead of folding a square corner there.":""));
+  }
+  /* welt */
+  var weltEdges=edgeList().filter(function(e){return S.edges[e.id]==="welt";});
+  if (S.welt==="yes" && weltEdges.length){
+    var weltLen=weltEdges.reduce(function(a,e){return a+e.length;},0);
+    rows.push({panel:"Welt cord", material:"Welt cord", qty:1, w:weltLen, d:null, fabric:false,
+      formula:"welt edges total "+fmtIn(weltLen)+" + joining / tail allowance TBD"+
+        (wf.length?" \u00b7 no welt on the waterfall edge (no top seam there)":"")});
+    if (S.weltWidth!=="" && isFinite(parseMeasure(S.weltWidth)) && parseMeasure(S.weltWidth)>0){
+      rows.push({panel:"Welt strip (fabric)", material:S.mainMaterial, qty:1,
+        w:weltLen, d:num(S.weltWidth,0), fabric:true,
+        grain:S.grainOther.welt||"", grainCtx:"strip",
+        formula:"length = welt edges "+fmtIn(weltLen)+", cut width "+fmtIn(num(S.weltWidth,0))+
+          " (your number from Options)"});
+    } else flags.push("Welt strip cut width is still TBD \u2014 your call, not assumed. Type your width on Options to figure the strip for this job.");
+  } else if (S.welt==="yes"){
+    flags.push("Welt is on in Options but no edge has welt yet \u2014 pick edges on step 3."+
+      (wf.length?" (The waterfall edge takes no welt.)":""));
+  }
+  /* zipper: length = selected edge - 1in on each end. Where there is
+     boxing, that edge is its own separate boxing piece and the hem on
+     the adjoining boxing overlaps it 2in at each end. Wrap-and-fold has
+     no boxing at all, so no hem is figured there. */
+  var zipEdges=edgeList().filter(function(e){return S.edges[e.id]==="zipper";});
+  zipEdges.forEach(function(e){
+    if (isBoard())
+      flags.push("A zipper is assigned on a board cushion \u2014 is that ever a thing, or should the app block it?");
+    var zl=e.length-2;
+    rows.push({panel:"Zipper \u2014 "+e.label.toLowerCase()+" edge", material:S.zipperSize+" zipper", qty:1,
+      w:(zl>0?zl:null), d:null, fabric:false,
+      formula:e.label+" edge "+fmtIn(e.length)+" \u2212 1\u2033 on each end = "+fmtIn(zl)+
+        " zipper \u00b7 "+S.zipperSize+
+        (S.backing==="wood-wrap"
+          ? " \u00b7 wrap-and-fold has no boxing, so no zipper hem is figured"
+          : " \u00b7 that edge is a separate boxing piece"+
+            " \u00b7 hem on the adjoining boxing overlaps it 2\u2033 at each end")+
+        (zl<=0?" \u2014 edge too short for a zipper":"")});
+  });
+  var foamBlank=blankSheetDims();
+  rows.push({panel:"Foam \u2014 cut to shape", material:"Foam", qty:1,
+    w:null, d:null, fabric:false,
+    sizeText:foamCutBoardFeet().toFixed(2)+" board ft",
+    formula:"order it cut to the "+shapeName().toLowerCase()+" shape \u00b7 "+fmtIn(S.foamThickness)+
+      " thick \u00d7 actual shape area ("+shapeAreaLabel()+") \u00f7 144"+
+      (S.shape==="rect"?" \u00b7 same as the blank sheet \u2014 it's already a rectangle":"")+
+      (S.dacron==="yes"?" \u00b7 Dacron on the materials list \u2014 doesn't change dimensions":" \u00b7 no Dacron")});
+  rows.push({panel:"Foam \u2014 blank sheet", material:"Foam", qty:1,
+    w:null, d:null, fabric:false,
+    sizeText:foamBlankBoardFeet().toFixed(2)+" board ft",
+    formula:"order a "+fmtIn(foamBlank.w)+" \u00d7 "+fmtIn(foamBlank.d)+" rectangle block \u00d7 "+
+      fmtIn(S.foamThickness)+" thick and cut it yourselves \u00b7 "+fmtIn(S.foamThickness)+" \u00d7 "+
+      fmtIn(foamBlank.w)+" \u00d7 "+fmtIn(foamBlank.d)+" \u00f7 144"+
+      (S.shape==="curve"?" \u00b7 depth includes the "+fmtIn(sagitta())+" curve bulge":"")+
+      (S.shape==="rect"?" \u00b7 same as cut to shape":"")+
+      (S.dacron==="yes"?" \u00b7 Dacron on the materials list \u2014 doesn't change dimensions":" \u00b7 no Dacron")});
+  if (!isBoard() && Math.abs(S.foamThickness-t)>0.01)
+    flags.push("Foam thickness "+fmtIn(S.foamThickness)+" differs from boxing height "+fmtIn(t)+
+      " \u2014 compression, or should one drive the other? (Dacron doesn't change dimensions.)");
+  if (isBoard() && S.foamThickness>t)
+    flags.push("Foam thickness "+fmtIn(S.foamThickness)+" is more than the total thickness incl. board "+
+      fmtIn(t)+" \u2014 check those numbers.");
+  if (S.dacron==="yes"){
+    var dpieces=dacronPieces();
+    rows.push({panel:"Dacron wrap"+(dpieces.length>1?" (pieced strips)":""), material:"Dacron",
+      qty:dpieces.length, w:dpieces[0].w, d:dpieces[0].d, fabric:true, rollWidth:36,
+      grain:"", grainCtx:"strip",
+      formula:"36\u2033 wide, sold by the yard \u00b7 wrap piece = foam footprint "+
+        fmtIn(foamBlank.w)+" \u00d7 "+fmtIn(foamBlank.d)+" + foam thickness "+
+        fmtIn(S.foamThickness)+" folded down each side"+
+        (dpieces.length>1?" \u00b7 pieced into "+dpieces.length+" strips to fit the 36\u2033 width":"")+
+        " \u00b7 materials-list item only \u2014 doesn't change foam or cut dimensions"});
+  }
+  if (isBoard()){
+    rows.push({panel:"Board", material:"Board", qty:1, w:S.dims.w, d:footprintDepth(), fabric:false,
+      formula:"final cushion footprint"+
+        (S.shape==="curve"?" \u00b7 depth includes the "+fmtIn(sagitta())+
+          " curve bulge past the "+fmtIn(S.dims.d)+" chord":"")+
+        " \u00b7 thickness entered ("+fmtIn(t)+") includes this board"+
+        " \u2014 confirm if the board is cut smaller than final size"});
+  }
+  return {rows:rows, flags:flags};
+}
+
+/* ---------- material layout on the roll ---------- */
+/* Pack each material's cut pieces onto the roll width with >= 1/4in between
+   parts and no overlaps; yardage comes from the resulting layout length.
+   Packers run and the shorter valid layout wins: shelves across the roll,
+   columns up the roll (so a one-piece boxing strip can run up the length
+   with the other pieces nested beside it instead of stacked after it), and
+   a one-piece-per-row stack as the guaranteed-valid fallback. Every
+   candidate is checked piece against piece for the 1/4in minimum before
+   it can win. */
+function layoutMaterial(pieces, rollW){
+  var GAP=0.25;
+  var items=pieces.map(function(pc){
+    var grain=pc.grain||"", turnedFixed=(grain==="E"||grain==="W");
+    /* Arrow piece: one allowed orientation, arrow pointing up the roll
+       (N/S keep w x d, E/W turn the piece so that side faces up).
+       No arrow: either orientation - direction doesn't matter. */
+    var orientations=grain
+      ? [{w:turnedFixed?pc.d:pc.w, h:turnedFixed?pc.w:pc.d, turned:turnedFixed}]
+      : [{w:pc.w,h:pc.d,turned:false},{w:pc.d,h:pc.w,turned:true}];
+    return {label:pc.panel,origW:pc.w,origD:pc.d,grain:grain,orientations:orientations};
+  });
+  function fits(it){
+    return it.orientations.filter(function(o){return o.w<=rollW+0.001;});
+  }
+  function place(placed,it,x,y,o){
+    var entry={label:it.label,x:x,y:y,w:o.w,h:o.h,turned:o.turned,
+      grain:it.grain,origW:it.origW,origD:it.origD};
+    placed.push(entry);
+    return entry;
+  }
+  function packShelves(order){
+    var placed=[], shelves=[], unfittable=[];
+    order.forEach(function(it){
+      var best=null;
+      shelves.forEach(function(sh){
+        it.orientations.forEach(function(o){
+          var x=sh.x+(sh.x>0?GAP:0);
+          if (o.h<=sh.h+0.001 && x+o.w<=rollW+0.001){
+            var score=(sh.h-o.h)*1000+(rollW-(x+o.w))+(o.turned?0.01:0);
+            if (!best||score<best.score) best={score:score,sh:sh,x:x,o:o};
+          }
+        });
+      });
+      if (best){
+        place(placed,it,best.x,best.sh.y,best.o);
+        best.sh.x=best.x+best.o.w;
+        return;
+      }
+      var opts=fits(it).sort(function(a,b){
+        return (a.h-b.h)||((a.turned?1:0)-(b.turned?1:0)); });
+      if (!opts.length){
+        unfittable.push({label:it.label,origW:it.origW,origD:it.origD,grain:it.grain});
+        return;
+      }
+      var o=opts[0];
+      var y=shelves.length?shelves[shelves.length-1].y+shelves[shelves.length-1].h+GAP:0;
+      shelves.push({y:y,h:o.h,x:o.w});
+      place(placed,it,0,y,o);
+    });
+    var length=shelves.length?shelves[shelves.length-1].y+shelves[shelves.length-1].h:0;
+    return {placed:placed,length:length,unfittable:unfittable,gap:GAP};
+  }
+  /* Columns up the roll, in horizontal bands: pieces stack in a column,
+     columns sit side by side within the roll width, a new band starts
+     below when the width is used up. */
+  function packColumns(order){
+    var placed=[], unfittable=[], bands=[];
+    order.forEach(function(it){
+      var opts=fits(it);
+      if (!opts.length){
+        unfittable.push({label:it.label,origW:it.origW,origD:it.origD,grain:it.grain});
+        return;
+      }
+      var band=bands.length?bands[bands.length-1]:null, best=null;
+      if (band){
+        band.cols.forEach(function(col){
+          opts.forEach(function(o){
+            var dw=Math.max(col.w,o.w)-col.w;
+            if (band.width+dw>rollW+0.001) return;
+            var y=band.y+col.h+(col.h>0?GAP:0);
+            var delta=Math.max(0,(y-band.y)+o.h-band.h);
+            var score=delta*1000+dw*10+(o.turned?0.01:0);
+            if (!best||score<best.score)
+              best={score:score,band:band,col:col,x:col.x,y:y,o:o,dw:dw};
+          });
+        });
+        opts.forEach(function(o){ /* new column beside the others */
+          var x=band.width+(band.width>0?GAP:0);
+          if (x+o.w>rollW+0.001) return;
+          var delta=Math.max(0,o.h-band.h);
+          var score=delta*1000+o.w*0.1+(o.turned?0.01:0);
+          if (!best||score<best.score)
+            best={score:score,band:band,col:null,x:x,y:band.y,o:o,dw:0};
+        });
+      }
+      /* new band below, if that beats growing the current one */
+      opts.forEach(function(o){
+        var delta=(bands.length?GAP:0)+o.h;
+        var score=delta*1000+(o.turned?0.01:0);
+        if (!best||score<best.score)
+          best={score:score,band:null,col:null,x:0,y:0,o:o,dw:0};
+      });
+      if (!best.band){
+        var y0=bands.length?band.y+band.h+GAP:0;
+        band={y:y0,h:0,width:0,cols:[]}; bands.push(band);
+        best.band=band; best.x=0; best.y=y0;
+      }
+      var entry;
+      if (best.col){
+        /* A wider piece widens its column: shift every column to its
+           right (and the pieces already placed in them) by the same
+           amount, so the 1/4in gap to the neighbouring column is held
+           instead of the widened piece overlapping it. The band-width
+           check above already reserved the room for the shift. */
+        if (best.dw>0){
+          band.cols.forEach(function(col){
+            if (col.x>best.col.x){
+              col.x+=best.dw;
+              col.items.forEach(function(pc){ pc.x+=best.dw; });
+            }
+          });
+          band.width+=best.dw;
+        }
+        best.col.w=Math.max(best.col.w,best.o.w);
+        best.col.h=(best.y-band.y)+best.o.h;
+        band.h=Math.max(band.h,(best.y-band.y)+best.o.h);
+        entry=place(placed,it,best.col.x,best.y,best.o);
+        best.col.items.push(entry);
+      } else {
+        var newCol={x:best.x,w:best.o.w,h:best.o.h,items:[]};
+        band.cols.push(newCol);
+        band.width=best.x+best.o.w;
+        band.h=Math.max(band.h,(best.y-band.y)+best.o.h);
+        entry=place(placed,it,best.x,best.y,best.o);
+        newCol.items.push(entry);
+      }
+    });
+    var length=bands.length?bands[bands.length-1].y+bands[bands.length-1].h:0;
+    return {placed:placed,length:length,unfittable:unfittable,gap:GAP};
+  }
+  /* One piece per row, 1/4in between rows: valid by construction, so a
+     layout that holds the minimum always exists to fall back to. */
+  function packStacked(order){
+    var placed=[], unfittable=[], y=0;
+    order.forEach(function(it){
+      var opts=fits(it).sort(function(a,b){
+        return (a.h-b.h)||((a.turned?1:0)-(b.turned?1:0)); });
+      if (!opts.length){
+        unfittable.push({label:it.label,origW:it.origW,origD:it.origD,grain:it.grain});
+        return;
+      }
+      var o=opts[0];
+      if (placed.length) y+=GAP;
+      place(placed,it,0,y,o);
+      y+=o.h;
+    });
+    return {placed:placed,length:y,unfittable:unfittable,gap:GAP};
+  }
+  /* A layout only counts if every pair of pieces is separated by at
+     least the 1/4in minimum (in x or in y) and nothing runs off the
+     roll. Overlaps and squeezed gaps are rejected, never shown. */
+  function validLayout(lay){
+    var P=lay.placed, i, j, a, b, eps=0.000001;
+    for(i=0;i<P.length;i++){
+      a=P[i];
+      if (a.x<-eps||a.y<-eps||a.x+a.w>rollW+eps) return false;
+      for(j=i+1;j<P.length;j++){
+        b=P[j];
+        if (a.x+a.w+GAP<=b.x+eps||b.x+b.w+GAP<=a.x+eps||
+            a.y+a.h+GAP<=b.y+eps||b.y+b.h+GAP<=a.y+eps) continue;
+        return false;
+      }
+    }
+    return true;
+  }
+  var byShelf=items.slice().sort(function(a,b){
+    function key(it){ return it.grain?it.orientations[0].h:Math.min(it.origW,it.origD); }
+    return key(b)-key(a);
+  });
+  var candidates=[packShelves(byShelf),packStacked(byShelf)];
+  [function(it){return Math.max(it.origW,it.origD);},
+   function(it){return it.origW*it.origD;},
+   function(it){return Math.min(it.origW,it.origD);}
+  ].forEach(function(key){
+    candidates.push(packColumns(items.slice().sort(function(a,b){
+      return key(b)-key(a); })));
+  });
+  candidates=candidates.filter(validLayout);
+  candidates.sort(function(a,b){
+    return (a.unfittable.length-b.unfittable.length)||(a.length-b.length); });
+  return candidates[0];
+}
+function layoutSvg(material, lay, rollW){
+  var L=Math.max(lay.length,1), fs=Math.max(rollW/26,1.6);
+  var fills=["var(--shape-fill)","var(--chip)","var(--ok-bg)","var(--warn-bg)"];
+  var out='<svg viewBox="0 0 '+rollW+' '+L+'" role="img" aria-label="Layout of '+
+    esc(material)+' on a '+fmtIn(rollW)+' roll, '+fmtIn(L)+' long">';
+  lay.placed.forEach(function(pc,i){
+    out+='<rect x="'+pc.x+'" y="'+pc.y+'" width="'+pc.w+'" height="'+pc.h+
+      '" fill="'+fills[i%fills.length]+'" stroke="var(--navy)" stroke-width="'+(fs/9)+'"/>';
+    var name=pc.label.replace(/^Boxing \u2014 /,"Boxing ");
+    if (/\(zipper/.test(name)) name=name.replace(/ edge \(zipper.*$/," (zipper)");
+    else name=name.replace(/ \([^)]*\)$/,"").replace(/ edge$/,"");
+    var lines=[name, fmtIn(pc.origW)+" \u00d7 "+fmtIn(pc.origD)+
+      (pc.grain?" \u00b7 \u2191 grain":(pc.turned?" (turned)":""))];
+    if (pc.h>fs*2.6 && pc.w>fs*5){
+      out+='<text x="'+(pc.x+pc.w/2)+'" y="'+(pc.y+pc.h/2-fs*0.15)+'" font-size="'+fs+
+        '" font-weight="700" fill="var(--ink)" text-anchor="middle">'+esc(lines[0])+"</text>";
+      out+='<text x="'+(pc.x+pc.w/2)+'" y="'+(pc.y+pc.h/2+fs*1.05)+'" font-size="'+(fs*0.85)+
+        '" fill="var(--ink)" text-anchor="middle">'+esc(lines[1])+"</text>";
+    } else if (pc.w>fs*7){
+      out+='<text x="'+(pc.x+pc.w/2)+'" y="'+(pc.y+pc.h/2)+'" font-size="'+(fs*0.8)+
+        '" font-weight="600" fill="var(--ink)" text-anchor="middle" dominant-baseline="middle">'+
+        esc(lines[0]+" \u00b7 "+lines[1])+"</text>";
+    } else if (pc.h>fs*9){
+      /* long narrow strip up the roll (one-piece boxing): label along it */
+      var cx=pc.x+pc.w/2, cy=pc.y+pc.h/2;
+      var txt=lines[0]+" \u00b7 "+lines[1];
+      if (txt.length*fs*0.42>pc.h-fs*2) txt=lines[0];
+      out+='<text x="'+cx+'" y="'+cy+'" font-size="'+(fs*0.8)+
+        '" font-weight="600" fill="var(--ink)" text-anchor="middle" dominant-baseline="middle"'+
+        ' transform="rotate(-90 '+cx+' '+cy+')">'+esc(txt)+"</text>";
+    }
+    if (pc.grain){
+      var narrow=pc.w<=fs*6&&pc.h>fs*9;
+      var ax=pc.w>fs*6 ? pc.x+pc.w-fs*0.95 : pc.x+pc.w/2;
+      var ay=narrow ? pc.y+fs*1.1 : pc.y+pc.h/2;
+      out+='<text x="'+ax+'" y="'+ay+'" font-size="'+(fs*1.5)+
+        '" font-weight="800" fill="var(--purple)" text-anchor="middle" dominant-baseline="middle">\u2191</text>';
+    }
+  });
+  out+="</svg>";
+  return out;
+}
+function renderCut(){
+  var res=cutRows(), rows=res.rows;
+  $("cutIntro").innerHTML="<b>"+backingName()+"</b> · "+shapeName()+" · final size "+
+    fmtIn(S.dims.w)+" × "+fmtIn(S.dims.d)+
+    (S.shape==="curve"?" to the curve chord, "+fmtIn(footprintDepth())+
+      " deep including the "+fmtIn(sagitta())+" curve bulge":"")+
+    " · "+heightLabel()+" "+fmtIn(S.thickness)+
+    " · seam allowance "+fmtIn(S.seam)+
+    " added to every sewn edge.";
+  var html='<table class="cut"><thead><tr><th>Panel</th><th>Material</th><th>Cut size</th><th>Grain arrow</th><th>How it was figured</th></tr></thead><tbody>';
+  rows.forEach(function(r){
+    var size=r.sizeText?esc(r.sizeText):
+      (r.w==null?"<span class='tbd'>TBD</span>":
+      fmtIn(r.w)+(r.d!=null?" × "+fmtIn(r.d):" long"));
+    html+="<tr><td><b>"+esc(r.panel)+"</b></td><td>"+esc(r.material)+"</td>"+
+      "<td class='big'>"+size+"</td><td>"+(r.fabric?esc(grainLabel(r.grain||"",r.grainCtx)):"\u2014")+
+      "</td><td class='formula'>"+esc(r.formula)+"</td></tr>";
+  });
+  html+="</tbody></table>";
+  $("cutTable").innerHTML=html;
+  $("cutFlags").innerHTML=res.flags.map(function(f){
+    return '<div class="warn">'+esc(f)+"</div>"; }).join("");
+  /* foam to order both ways (board feet) + board output */
+  var blank=blankSheetDims(), dacronNote=S.dacron==="yes"
+    ?" \u00b7 Dacron on the materials list (36\u2033/yd, doesn't change dimensions)":" \u00b7 no Dacron";
+  $("foamBoard").innerHTML='<div class="yard">'+
+    '<div class="y"><div>Foam \u2014 cut to shape</div>'+
+    '<div class="amt">'+foamCutBoardFeet().toFixed(2)+' board ft</div>'+
+    '<div style="color:var(--muted)">order it cut to the '+shapeName().toLowerCase()+" shape \u00b7 "+
+    fmtIn(S.foamThickness)+" thick"+dacronNote+" \u00b7 "+fmtIn(S.foamThickness)+
+    " \u00d7 actual shape area ("+shapeAreaLabel()+") \u00f7 144"+
+    (S.shape==="rect"?" \u00b7 same as the blank sheet":"")+"</div></div>"+
+    '<div class="y"><div>Foam \u2014 blank sheet</div>'+
+    '<div class="amt">'+foamBlankBoardFeet().toFixed(2)+' board ft</div>'+
+    '<div style="color:var(--muted)">order a '+fmtIn(blank.w)+" \u00d7 "+fmtIn(blank.d)+
+    " rectangle block \u00d7 "+fmtIn(S.foamThickness)+" thick and cut it yourselves"+dacronNote+
+    " \u00b7 "+fmtIn(S.foamThickness)+" \u00d7 "+fmtIn(blank.w)+" \u00d7 "+fmtIn(blank.d)+
+    " \u00f7 144"+
+    (S.shape==="curve"?" \u00b7 depth includes the curve bulge":"")+
+    (S.shape==="rect"?" \u00b7 same as cut to shape":"")+"</div></div>"+
+    (S.dacron==="yes"
+      ? '<div class="y"><div>Dacron</div><div class="amt">'+fmtYd(dacronYards())+' yd</div>'+
+        '<div style="color:var(--muted)">of 36\u2033-wide Dacron \u00b7 wrap piece '+
+        fmtIn(dacronPieces()[0].w)+" \u00d7 "+fmtIn(dacronPieces()[0].d)+
+        (dacronPieces().length>1?" \u00d7 "+dacronPieces().length+" pieced strips":"")+
+        " \u00b7 materials-list item only \u2014 doesn't change any dimensions</div></div>"
+      : '<div class="y"><div>Dacron</div><div class="amt">None</div>'+
+        '<div style="color:var(--muted)">no Dacron on this job</div></div>')+
+    (isBoard()
+      ? '<div class="y"><div>Board</div><div class="amt">'+fmtIn(S.dims.w)+" \u00d7 "+fmtIn(footprintDepth())+"</div>"+
+        '<div style="color:var(--muted)">cut dimension'+
+        (S.shape==="curve"?" \u00b7 depth includes the curve bulge":"")+
+        ' \u00b7 total thickness incl. board '+
+        fmtIn(S.thickness)+"</div></div>"
+      : '<div class="y"><div>Board</div><div class="amt">None</div>'+
+        '<div style="color:var(--muted)">box cushion \u2014 material-backed</div></div>')+
+    "</div>";
+  /* layout + yardage per material, from the layout length */
+  var byMat={}, order=[];
+  rows.forEach(function(r){
+    if(!r.fabric||r.w==null||r.d==null) return;
+    if(!byMat[r.material]){ byMat[r.material]=[]; order.push(r.material); }
+    for(var q=0;q<(r.qty||1);q++) byMat[r.material].push(r);
+  });
+  var layouts={};
+  $("layout").innerHTML=order.map(function(m){
+    var rollW=byMat[m][0].rollWidth||S.fabricWidth;
+    var lay=layoutMaterial(byMat[m],rollW); layouts[m]=lay;
+    var yards=lay.length/36, rounded=Math.ceil(yards*4)/4;
+    return '<div class="layout"><b>'+esc(m)+"</b> \u00b7 roll "+fmtIn(rollW)+
+      " wide \u00b7 layout length "+fmtIn(lay.length)+" ("+yards.toFixed(2)+" yd) \u2192 <b>"+
+      fmtYd(rounded)+" yd</b>"+
+      (lay.unfittable.length?' \u00b7 <b>'+lay.unfittable.map(function(u){
+        return esc(u.label)+" "+fmtIn(u.origW)+" \u00d7 "+fmtIn(u.origD)+
+          (u.grain?" (grain arrow keeps it from turning)":""); }).join(", ")+
+        " won't fit this roll width \u2014 seam / wider roll"+
+        (lay.unfittable.some(function(u){return u.grain;})?" / remove the arrow":"")+
+        " needed</b>":"")+
+      '<div class="roll">'+layoutSvg(m,lay,rollW)+"</div></div>";
+  }).join("");
+  $("yardage").innerHTML=order.map(function(m){
+    var lay=layouts[m], yards=lay.length/36, rounded=Math.ceil(yards*4)/4;
+    var rollW=byMat[m][0].rollWidth||S.fabricWidth;
+    return '<div class="y"><div>'+esc(m)+'</div><div class="amt">'+fmtYd(rounded)+
+      ' yd</div><div style="color:var(--muted)">of '+fmtIn(rollW)+' roll \u00b7 layout '+
+      fmtIn(lay.length)+" long, \u00bc\u2033 min. between parts"+
+      (lay.unfittable.length?' \u00b7 <b>plus piece(s) that don\'t fit the roll</b>':'')+
+      '</div></div>';
+  }).join("");
+  updatePrintSheet();
+}
+
+
+/* ---------- jobs: save / recall on this device (browser local storage) ---------- */
+var LS_JOBS="boxCushionJobs.v1", LS_DRAFT="boxCushionDraft.v1";
+var DEFAULT_STATE=null, lastDraftHash="", restoredDraft=false;
+function storageOK(){
+  try{ localStorage.setItem("__bcc_test","1"); localStorage.removeItem("__bcc_test"); return true; }
+  catch(e){ return false; }
+}
+function snapshotState(){
+  var st=JSON.parse(JSON.stringify(S));
+  delete st.camPhotoSrc; /* photo bytes are too big for local storage; the trace is kept */
+  st.inCamera=false;
+  return { state:st, savedAt:new Date().toISOString(),
+    questions:{ qFoam:$("qFoam")?$("qFoam").value:"", qLayout:$("qLayout")?$("qLayout").value:"",
+      qOther:$("qOther")?$("qOther").value:"" } };
+}
+function deepMerge(base,over){
+  if (!over || typeof over!=="object" || Array.isArray(over)) return over===undefined?base:over;
+  var out=Array.isArray(base)?[]:{};
+  Object.keys(base||{}).forEach(function(k){ out[k]=base[k]; });
+  Object.keys(over).forEach(function(k){
+    out[k]=(base && typeof base[k]==="object" && base[k] && !Array.isArray(base[k]) &&
+      typeof over[k]==="object" && over[k] && !Array.isArray(over[k]))
+      ? deepMerge(base[k],over[k]) : over[k];
+  });
+  return out;
+}
+function applySnapshot(snap){
+  if (!snap || !snap.state) return false;
+  var merged=deepMerge(JSON.parse(JSON.stringify(DEFAULT_STATE)), snap.state);
+  Object.keys(S).forEach(function(k){ delete S[k]; });
+  Object.keys(merged).forEach(function(k){ S[k]=merged[k]; });
+  S.camPhotoSrc=""; S.inCamera=false;
+  if (snap.questions){
+    if ($("qFoam")) $("qFoam").value=snap.questions.qFoam||"";
+    if ($("qLayout")) $("qLayout").value=snap.questions.qLayout||"";
+    if ($("qOther")) $("qOther").value=snap.questions.qOther||"";
+  }
+  syncInputsFromState();
+  return true;
+}
+function syncInputsFromState(){
+  $("jobName").value=S.jobName||"";
+  $("stapleMargin").value=fmtMeasurePlain(S.staple);
+  $("thickness").value=fmtMeasurePlain(S.thickness);
+  $("fabricWidth").value=fmtMeasurePlain(S.fabricWidth);
+  $("foamThickness").value=fmtMeasurePlain(S.foamThickness);
+  $("mainMaterial").value=S.mainMaterial;
+  $("weltWidth").value=(S.weltWidth===""||S.weltWidth==null)?"":
+    (isFinite(parseMeasure(S.weltWidth))?fmtMeasurePlain(parseMeasure(S.weltWidth)):S.weltWidth);
+  $("waterfallRadius").value=fmtMeasurePlain(num(S.edgeRadius[S.selEdge],2));
+  $("splitPct").value=S.splitPct;
+}
+function setJobsStatus(msg){ $("jobsStatus").textContent=msg; }
+function updateJobsSummary(){
+  var el=$("jobsSummary");
+  if (el) el.textContent=S.jobName
+    ? "\u2014 "+S.jobName+" \u00b7 auto-saves on this device"
+    : "\u2014 save / load on this device";
+}
+function loadJobs(){
+  if (!storageOK()) return [];
+  try{ var j=JSON.parse(localStorage.getItem(LS_JOBS)||"[]"); return Array.isArray(j)?j:[]; }
+  catch(e){ return []; }
+}
+function storeJobs(jobs){
+  try{ localStorage.setItem(LS_JOBS,JSON.stringify(jobs)); return true; }catch(e){ return false; }
+}
+function jobMeta(job){
+  var st=job.state||{}, d=st.dims||{};
+  var shape={rect:"Rectangle",trap:"Trapezoid",tri:"Triangle",curve:"Curved front"}[st.shape]||"";
+  var when=job.savedAt?new Date(job.savedAt).toLocaleString():"";
+  return shape+" · "+fmtIn(num(d.w,0))+" × "+fmtIn(num(d.d,0))+(when?" · saved "+when:"");
+}
+function renderJobs(){
+  updateJobsSummary();
+  var jobs=loadJobs(), el=$("jobsList");
+  if (!storageOK()){
+    el.innerHTML='<div class="warn">Browser storage is unavailable in this view, so jobs '+
+      "can't be kept here. Open the page in your browser (not a preview) to save jobs on the device.</div>";
+    return;
+  }
+  if (!jobs.length){
+    el.innerHTML='<p style="color:var(--muted)">No saved jobs yet — name this cushion and tap Save job.</p>';
+    return;
+  }
+  el.innerHTML=jobs.map(function(job){
+    return '<div class="job-row"><span class="jn">'+esc(job.name)+
+      '<span class="jm">'+esc(jobMeta(job))+'</span></span>'+
+      '<button data-load-job="'+esc(job.id)+'">Load</button>'+
+      '<button class="danger" data-delete-job="'+esc(job.id)+'">Delete</button></div>';
+  }).join("");
+  Array.prototype.forEach.call(el.querySelectorAll("[data-load-job]"),function(b){
+    b.onclick=function(){
+      var job=loadJobs().filter(function(j){return String(j.id)===b.getAttribute("data-load-job");})[0];
+      if (job && applySnapshot(job)){
+        renderOptions(); renderCut(); goStep(S.step||0); saveDraftNow();
+        setJobsStatus("Loaded “"+job.name+"”. Changes auto-save on this device; "+
+          "tap Save job to update the named job.");
+        window.scrollTo(0,0);
+      }
+    };
+  });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-delete-job]"),function(b){
+    b.onclick=function(){
+      if (b.getAttribute("data-armed")!=="1"){
+        b.setAttribute("data-armed","1"); b.textContent="Tap again to delete";
+        setTimeout(function(){ b.removeAttribute("data-armed"); b.textContent="Delete"; },3500);
+        return;
+      }
+      var id=b.getAttribute("data-delete-job");
+      var jobs=loadJobs().filter(function(j){return String(j.id)!==id;});
+      storeJobs(jobs); renderJobs();
+      setJobsStatus("Job deleted from this device.");
+    };
+  });
+}
+function saveNamedJob(){
+  var name=($("jobName").value||"").trim();
+  if (!name){ name="Job "+new Date().toLocaleDateString(); $("jobName").value=name; }
+  S.jobName=name;
+  if (!storageOK()){
+    setJobsStatus("Browser storage is unavailable in this view — the job could not be saved here.");
+    return;
+  }
+  var jobs=loadJobs();
+  var existing=jobs.filter(function(j){return j.name.toLowerCase()===name.toLowerCase();})[0];
+  var snap=snapshotState();
+  var job={ id:existing?existing.id:String(Date.now()), name:name,
+    savedAt:snap.savedAt, state:snap.state, questions:snap.questions };
+  jobs=jobs.filter(function(j){return String(j.id)!==String(job.id);});
+  jobs.unshift(job);
+  if (storeJobs(jobs)){
+    renderJobs(); saveDraftNow();
+    setJobsStatus((existing?"Updated":"Saved")+" “"+name+"” on this device · "+
+      new Date().toLocaleTimeString()+". Load it any time from the list below.");
+  } else {
+    setJobsStatus("Could not save — browser storage may be full. Delete an old job and try again.");
+  }
+}
+function draftHash(){
+  var snap=snapshotState();
+  return JSON.stringify(snap.state)+JSON.stringify(snap.questions);
+}
+function saveDraftNow(){
+  if (!storageOK()) return;
+  try{ localStorage.setItem(LS_DRAFT,JSON.stringify(snapshotState())); }catch(e){}
+  lastDraftHash=draftHash();
+}
+function restoreDraft(){
+  if (!storageOK()) return;
+  try{
+    var raw=localStorage.getItem(LS_DRAFT);
+    if (raw && applySnapshot(JSON.parse(raw))) restoredDraft=true;
+  }catch(e){}
+}
+
+/* ---------- print / copy / share the cut list ---------- */
+function materialLayouts(rows){
+  var byMat={}, order=[];
+  rows.forEach(function(r){
+    if(!r.fabric||r.w==null||r.d==null) return;
+    if(!byMat[r.material]){ byMat[r.material]=[]; order.push(r.material); }
+    for(var q=0;q<(r.qty||1);q++) byMat[r.material].push(r);
+  });
+  return order.map(function(m){
+    var rollW=byMat[m][0].rollWidth||S.fabricWidth;
+    var lay=layoutMaterial(byMat[m],rollW);
+    return { material:m, rollW:rollW, lay:lay,
+      yards:Math.ceil(lay.length/36*4)/4 };
+  });
+}
+function cutListText(){
+  var res=cutRows(), lines=[];
+  lines.push((S.jobName?S.jobName+" — ":"")+"Box & board cushion cut list");
+  lines.push(new Date().toLocaleDateString());
+  lines.push("");
+  summaryLines().forEach(function(l){ lines.push("- "+l); });
+  lines.push(""); lines.push("CUT LIST");
+  res.rows.forEach(function(r){
+    var size=r.sizeText?r.sizeText:(r.w==null?"TBD":fmtIn(r.w)+(r.d!=null?" × "+fmtIn(r.d):" long"));
+    lines.push("• "+r.panel+" — "+size+" — "+r.material+
+      (r.qty>1?" × "+r.qty:"")+
+      (r.fabric?" · grain: "+grainLabel(r.grain||"",r.grainCtx):""));
+    lines.push("    "+r.formula);
+  });
+  if (res.flags.length){
+    lines.push(""); lines.push("FLAGS / OPEN ITEMS");
+    res.flags.forEach(function(f){ lines.push("⚠ "+f); });
+  }
+  var blank=blankSheetDims();
+  lines.push(""); lines.push("FOAM TO ORDER (board feet, both ways)");
+  lines.push("• Cut to shape: "+foamCutBoardFeet().toFixed(2)+" board ft ("+
+    fmtIn(S.foamThickness)+" thick × actual shape area ÷ 144)");
+  lines.push("• Blank sheet: "+foamBlankBoardFeet().toFixed(2)+" board ft ("+
+    fmtIn(blank.w)+" × "+fmtIn(blank.d)+" block × "+fmtIn(S.foamThickness)+" thick ÷ 144)");
+  if (S.dacron==="yes")
+    lines.push("• Dacron: "+fmtYd(dacronYards())+" yd of 36″ wide (materials list only — doesn't change dimensions)");
+  if (isBoard())
+    lines.push("• Board: "+fmtIn(S.dims.w)+" × "+fmtIn(footprintDepth()));
+  lines.push(""); lines.push("MATERIALS / YARDAGE (from roll layout, ¼″ min. between parts)");
+  materialLayouts(res.rows).forEach(function(ml){
+    lines.push("• "+ml.material+": "+fmtYd(ml.yards)+" yd of "+fmtIn(ml.rollW)+
+      " roll (layout "+fmtIn(ml.lay.length)+" long)"+
+      (ml.lay.unfittable.length?" — plus piece(s) that don't fit this roll width":""));
+  });
+  if (S.welt==="yes" && !(isFinite(parseMeasure(S.weltWidth))&&parseMeasure(S.weltWidth)>0))
+    lines.push("⚠ Welt strip cut width: TBD — your call, not figured above.");
+  return lines.join("\n");
+}
+function buildPrintSheet(){
+  var title=(S.jobName?esc(S.jobName)+" — ":"")+"Box &amp; board cushion cut list";
+  return "<h1>"+title+"</h1>"+
+    '<p style="color:#444">'+new Date().toLocaleDateString()+" · "+
+    $("cutIntro").innerHTML+"</p>"+
+    $("cutTable").innerHTML+$("cutFlags").innerHTML+
+    "<h3>Foam to order — both ways (board feet) &amp; board</h3>"+$("foamBoard").innerHTML+
+    "<h3>Material layout on the roll (¼″ minimum between parts)</h3>"+$("layout").innerHTML+
+    "<h3>Materials list — yardage by material</h3>"+
+    '<div class="yard">'+$("yardage").innerHTML+"</div>"+
+    (S.welt==="yes" && !(isFinite(parseMeasure(S.weltWidth))&&parseMeasure(S.weltWidth)>0)
+      ? '<div class="warn">Welt strip cut width: <b>TBD — your call</b>, not assumed or figured above.</div>' : "");
+}
+function updatePrintSheet(){ $("printSheet").innerHTML=buildPrintSheet(); }
+function copyTextToClipboard(text,msgEl,doneMsg){
+  function done(){
+    if (msgEl){ msgEl.textContent=doneMsg; msgEl.classList.remove("hidden"); }
+  }
+  function fallback(){
+    var ta=document.createElement("textarea"); ta.value=text;
+    ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); done(); }
+    catch(e){ if (msgEl){ msgEl.textContent="Copy didn't work here — use the printable sheet instead.";
+      msgEl.classList.remove("hidden"); } }
+    document.body.removeChild(ta);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText)
+    navigator.clipboard.writeText(text).then(done,fallback);
+  else fallback();
+}
+
+/* ---------- renderers ---------- */
+function renderStepper(){
+  $("stepper").innerHTML=STEPS.map(function(s,i){
+    return '<button data-step="'+i+'" class="'+(!S.inCamera&&S.step===i?"on":"")+'">'+
+      '<span class="n">STEP '+(i+1)+'</span>'+s.label+"</button>";
+  }).join("")+'<button class="cam '+(S.inCamera?"on":"")+'" id="stepCam"><span class="n">ALTERNATE</span>📷 Camera</button>';
+  Array.prototype.forEach.call($("stepper").querySelectorAll("[data-step]"),function(b){
+    b.onclick=function(){ goStep(parseInt(b.getAttribute("data-step"),10)); };
+  });
+  $("stepCam").onclick=function(){ openCamera(); };
+}
+function goStep(i){
+  S.step=Math.max(0,Math.min(STEPS.length-1,i)); S.inCamera=false;
+  var jd=$("jobsDetails"); if (jd) jd.open=(S.step===0);
+  STEPS.forEach(function(s,j){ $("step-"+s.id).classList.toggle("on",j===S.step); });
+  $("step-camera").classList.remove("on");
+  $("navBack").disabled=S.step===0;
+  $("navNext").textContent=S.step===STEPS.length-1?"Copy answers ↓":"Next →";
+  $("stepCount").textContent=(S.step+1)+" / "+STEPS.length;
+  if (STEPS[S.step].id==="draw") renderDraw();
+  if (STEPS[S.step].id==="edges") renderEdges();
+  if (STEPS[S.step].id==="panels") renderPanels();
+  if (STEPS[S.step].id==="cut") renderCut();
+  if (STEPS[S.step].id==="review") renderReview();
+  renderStepper();
+  window.scrollTo(0,0);
+}
+function renderOptions(){
+  Array.prototype.forEach.call($("backingOpts").children,function(b){
+    b.classList.toggle("on",b.getAttribute("data-backing")===S.backing); });
+  $("stapleBlock").classList.toggle("hidden",S.backing==="vinyl");
+  $("zipperBlock").classList.toggle("hidden",S.backing!=="vinyl");
+  $("boxingBlock").classList.toggle("hidden",S.backing==="wood-wrap");
+  Array.prototype.forEach.call($("boxingOpts").children,function(b){
+    b.classList.toggle("on",b.getAttribute("data-boxing")===S.boxing); });
+  Array.prototype.forEach.call($("weltChips").children,function(b){
+    b.classList.toggle("on",b.getAttribute("data-welt")===S.welt); });
+  Array.prototype.forEach.call($("dacronChips").children,function(b){
+    b.classList.toggle("on",b.getAttribute("data-dacron")===S.dacron); });
+  $("thickHeading").textContent=isBoard()?"Thickness (including the board)":"Boxing height";
+  $("thickLabel").textContent=isBoard()?"Thickness incl. board (in)":"Boxing height (in)";
+  $("thickNote").innerHTML=isBoard()
+    ? "Board cushion: enter the <b>thickness including the board</b>."
+    : "Box cushion: enter the <b>boxing height</b>.";
+  var zipSizes=["#4","#5","#6","#8","#10"];
+  $("zipperSizeChips").innerHTML=zipSizes.map(function(v){
+    return '<button class="chip'+(S.zipperSize===v?" on":"")+'" data-zipsize="'+v+'">'+v+"</button>";
+  }).join("");
+  Array.prototype.forEach.call($("zipperSizeChips").children,function(b){
+    b.onclick=function(){ S.zipperSize=b.getAttribute("data-zipsize"); renderOptions(); };
+  });
+  var seams=[0.375,0.5,0.625,0.75,1];
+  $("seamChips").innerHTML=seams.map(function(v){
+    return '<button class="chip'+(S.seam===v?" on":"")+'" data-seam="'+v+'">'+fmtIn(v)+"</button>";
+  }).join("");
+  Array.prototype.forEach.call($("seamChips").children,function(b){
+    b.onclick=function(){ S.seam=parseFloat(b.getAttribute("data-seam")); renderOptions(); };
+  });
+}
+function dimField(id,label,val,step,help){
+  var isAngle = label.indexOf("(\u00b0)") >= 0;
+  return '<label class="f">'+label+(help?"<small>"+help+"</small>":"")+"</label>"+
+    '<input type="text"'+(isAngle?'':' class="measure"')+' id="'+id+
+    '" aria-label="'+esc(label)+'" value="'+
+    (isAngle ? Math.round(val) : fmtMeasurePlain(val))+
+    '" inputmode="decimal" autocomplete="off">';
+}
+function renderDraw(){
+  Array.prototype.forEach.call($("shapeTools").children,function(b){
+    b.classList.toggle("on",b.getAttribute("data-shape")===S.shape); });
+  var f="";
+  if (S.shape==="rect"){
+    f=dimField("dimW","Final width (in)",S.dims.w)+dimField("dimD","Final depth (in)",S.dims.d);
+    $("shapeNote").innerHTML="Rectangle primitive. Type the finished width and depth as fractions "+
+      "(24\u00bd, 24 1/2, or the fraction buttons) \u2014 seam allowance is added on the cut list.";
+  } else if (S.shape==="trap"){
+    var inset=Math.max((S.dims.w-S.dims.back)/2,0.001);
+    var ang=(Math.atan2(S.dims.d,inset)*180/Math.PI).toFixed(0);
+    f=dimField("dimW","Final front width (in)",S.dims.w)+
+      dimField("dimBack","Final back width (in)",S.dims.back)+
+      dimField("dimD","Final depth (in)",S.dims.d)+
+      dimField("dimAngle","Angle tool — front corner angle (°)",ang,1,
+        "Type an angle and the back width follows. Or type the back width and read the angle.");
+    $("shapeNote").innerHTML="<b>Angle tool:</b> "+cornerAngles()+". Side edges are "+
+      fmtIn(edgeList()[1].length)+" long — boxing follows that length.";
+  } else if (S.shape==="tri"){
+    var la=(Math.atan2(S.dims.d,Math.max(S.dims.apex,0.001))*180/Math.PI).toFixed(0);
+    f=dimField("dimW","Final base width (in)",S.dims.w)+
+      dimField("dimD","Final depth to apex (in)",S.dims.d)+
+      dimField("dimApex","Apex position from left (in)",S.dims.apex)+
+      dimField("dimAngle","Angle tool — left base angle (°)",la,1,
+        "Type an angle and the apex position follows.");
+    $("shapeNote").innerHTML="<b>Angle tool:</b> "+cornerAngles()+".";
+  } else {
+    f=dimField("dimW","Final width (in)",S.dims.w)+
+      dimField("dimD","Final depth to curve chord (in)",S.dims.d)+
+      dimField("dimR","Front radius (in)",S.dims.radius,1,
+        "Curve primitive. Bigger radius = flatter curve.");
+    $("shapeNote").innerHTML="Curved front bulges "+fmtIn(sagitta())+" past the chord, so the footprint is "+
+      fmtIn(footprintDepth())+" deep — face, bottom, and board depth all include the bulge. Curved edge is "+
+      fmtIn(edgeList()[2].length)+" long. Boxing follows the curve length.";
+  }
+  $("dimFields").innerHTML=f;
+  enhanceMeasureInputs($("dimFields"));
+  $("drawCanvas").innerHTML=svgShape("draw");
+  function bind(id,fn){ var el=$(id); if(el) el.oninput=function(){ fn(num(el.value,0)); refreshDraw(); }; }
+  bind("dimW",function(v){ if(v>0)S.dims.w=v; });
+  bind("dimD",function(v){ if(v>0)S.dims.d=v; });
+  bind("dimBack",function(v){ if(v>0)S.dims.back=Math.min(v,S.dims.w); });
+  bind("dimApex",function(v){ if(v>0)S.dims.apex=Math.min(v,S.dims.w); });
+  bind("dimR",function(v){ if(v>0)S.dims.radius=v; });
+  bind("dimAngle",function(v){
+    if(v<=5||v>=175) return;
+    var inset=S.dims.d/Math.tan(v*Math.PI/180);
+    if (S.shape==="trap") S.dims.back=Math.max(1,S.dims.w-2*inset);
+    if (S.shape==="tri") S.dims.apex=Math.max(0.5,Math.min(S.dims.w-0.5,inset));
+  });
+}
+function refreshDraw(){
+  /* update canvas + note without rebuilding inputs (keeps focus while typing) */
+  $("drawCanvas").innerHTML=svgShape("draw");
+  if (S.shape==="trap") $("shapeNote").innerHTML="<b>Angle tool:</b> "+cornerAngles()+
+    ". Side edges are "+fmtIn(edgeList()[1].length)+" long — boxing follows that length.";
+  if (S.shape==="tri") $("shapeNote").innerHTML="<b>Angle tool:</b> "+cornerAngles()+".";
+  if (S.shape==="curve") $("shapeNote").innerHTML="Curved front bulges "+fmtIn(sagitta())+
+    " past the chord, so the footprint is "+fmtIn(footprintDepth())+
+    " deep — face, bottom, and board depth all include the bulge. Curved edge is "+
+    fmtIn(edgeList()[2].length)+" long. Boxing follows the curve length.";
+}
+function renderEdges(){
+  var E=edgeList();
+  if (!E.some(function(e){return e.id===S.selEdge;})) S.selEdge=E[0].id;
+  $("edgeCanvas").innerHTML=svgShape("edges");
+  Array.prototype.forEach.call($("edgeCanvas").querySelectorAll("[data-edge]"),function(p){
+    p.onclick=function(){ S.selEdge=p.getAttribute("data-edge"); renderEdges(); };
+  });
+  $("edgeList").innerHTML=E.map(function(e){
+    var f=S.edges[e.id];
+    return '<button class="edge-row'+(S.selEdge===e.id?" on":"")+'" data-edge="'+e.id+'">'+
+      "<span><b>"+e.label+"</b> <span class='len'>"+fmtIn(e.length)+"</span></span>"+
+      '<span class="feat-tag '+(f||"")+'">'+(f?FEAT[f].label+
+        (f==="waterfall"?" R "+fmtIn(num(S.edgeRadius[e.id],0)):""):"—")+"</span></button>";
+  }).join("");
+  Array.prototype.forEach.call($("edgeList").children,function(b){
+    b.onclick=function(){ S.selEdge=b.getAttribute("data-edge"); renderEdges(); };
+  });
+  var sel=E.filter(function(e){return e.id===S.selEdge;})[0];
+  $("featTitle").textContent="Feature for: "+sel.label+" edge ("+fmtIn(sel.length)+")";
+  var isWf=S.edges[S.selEdge]==="waterfall";
+  $("waterfallRadiusBlock").classList.toggle("hidden",!isWf);
+  if (isWf){
+    $("waterfallRadiusLabel").firstChild.textContent=
+      "Waterfall radius — "+sel.label.toLowerCase()+" edge (in)";
+    if (document.activeElement!==$("waterfallRadius"))
+      $("waterfallRadius").value=fmtMeasurePlain(S.edgeRadius[S.selEdge]);
+  }
+  Array.prototype.forEach.call($("featChips").children,function(b){
+    b.classList.toggle("on",(b.getAttribute("data-feat")||"")===(S.edges[S.selEdge]||""));
+  });
+  var assigned=E.filter(function(e){return S.edges[e.id];});
+  $("edgeSummary").innerHTML=assigned.length?
+    assigned.map(function(e){return "<b>"+e.label+"</b>: "+FEAT[S.edges[e.id]].label+
+      (S.edges[e.id]==="waterfall"?" R "+fmtIn(num(S.edgeRadius[e.id],0)):"")+
+      (S.edges[e.id]==="zipper"?" ("+S.zipperSize+", "+fmtIn(e.length-2)+" long)":"");}).join(" · "):
+    "No features assigned yet.";
+  renderBoxingMode();
+}
+/* Boxing option toggle (also on Options step): continuous by default
+   (zipper edge separate), or split at corners - one piece per edge. */
+function renderBoxingMode(){
+  var el=$("boxingMode"); if (!el) return;
+  if (S.backing==="wood-wrap"){
+    var hasZip=edgeList().some(function(e){return S.edges[e.id]==="zipper";});
+    el.innerHTML='<div class="note"><b>Boxing:</b> none separate \u2014 wrap-and-fold is '+
+      "one wrap piece over the board."+
+      (hasZip?" A zipper edge here gets <b>no hem allowance</b> \u2014 there's no boxing to carry it.":"")+
+      "</div>";
+    return;
+  }
+  var pieces=boxingPieces();
+  el.innerHTML='<h3>Boxing</h3><div class="chips">'+
+    '<button class="chip'+(S.boxing==="continuous"?" on":"")+'" data-boxing-mode="continuous">'+
+      "Continuous</button>"+
+    '<button class="chip'+(S.boxing==="split"?" on":"")+'" data-boxing-mode="split">'+
+      "Split at corners</button></div>"+
+    '<div class="note">'+
+    (pieces.length===0
+      ? "Waterfall on every edge \u2014 no boxing at all."
+      : S.boxing==="continuous"
+        ? pieces.length===1&&pieces[0].loop
+          ? "Figured as <b>one continuous strip</b> all the way around ("+
+            fmtIn(pieces[0].stripLength)+" cut length)."
+          : "Figured as "+pieces.map(function(pc){
+              return pc.zipperPiece
+                ? "a <b>separate boxing piece for the "+pc.edgeNames+" (zipper) edge</b> ("+
+                  fmtIn(pc.stripLength)+")"
+                : "one <b>continuous strip</b> around the "+pc.edges.length+" other edge"+
+                  (pc.edges.length===1?"":"s")+" ("+pc.edgeNames+")"+
+                  (pc.hemEnds.length?" <b>plus the zipper hem</b>":"")+
+                  " \u2014 "+fmtIn(pc.stripLength)+" cut length";
+            }).join(" + ")+"."+
+            (pieces.some(function(pc){return pc.waterfallEnds.length;})
+              ? " A waterfall edge ends the strip on its own." : "")
+        : "Figured as <b>"+pieces.length+" pieces</b>, one per edge, seamed at each corner"+
+          (pieces.some(function(pc){return pc.zipperPiece;})
+            ? " \u2014 the zipper edge is its own piece either way, and the pieces "+
+              "next to it carry the 2\u2033 zipper hem at that end" : "")+".")+
+    (pieces.some(function(pc){return pc.noSeamEnds.length;})
+      ? " <b>No seam allowance between the zipper boxing and the normal boxing</b>"+
+        " where they meet; seam allowance stays on the <b>long edges</b> (top and bottom)."
+      : "")+
+    "</div>";
+  Array.prototype.forEach.call(el.querySelectorAll("[data-boxing-mode]"),function(b){
+    b.onclick=function(){ S.boxing=b.getAttribute("data-boxing-mode"); renderEdges(); };
+  });
+}
+function renderPanels(){
+  $("panelPhotoNote").innerHTML=S.photoPanels
+    ? '<div class="'+(S.photoPanels.verified?"ok":"warn")+'">Panels pulled in from the photo: seam '+
+      "auto-dimensioned at \u2248 "+fmtIn(S.photoPanels.autoSeam)+" from the "+
+      (S.photoPanels.fromEdge||"left")+" edge (photo estimate)"+
+      (S.photoPanels.verified
+        ? " — verified by your measurement of "+fmtIn(S.photoPanels.seam)+" from the left edge."+
+          (Math.abs(S.photoPanels.seam-S.photoPanels.autoSeam)>0.01
+            ? " Split adjusted to your measurement." : " Matched the photo estimate.")
+        : " — <b>not verified yet</b>. Measure from the "+(S.photoPanels.fromEdge||"left")+
+          " edge to the seam and check it in the camera flow.")+
+      "</div>"
+    : "";
+  Array.prototype.forEach.call($("splitTools").children,function(b){
+    b.classList.toggle("on",b.getAttribute("data-split")===S.split); });
+  $("splitSliderWrap").classList.toggle("hidden",!(S.split==="v2"||S.split==="h2"));
+  $("splitPctLabel").textContent=S.splitPct;
+  $("panelCanvas").innerHTML=svgShape("panels");
+  var sizes=panelFinalSizes(), html="";
+  for(var i=0;i<panelCount();i++){
+    (function(i){
+      html+='<div class="card" style="margin-bottom:10px"><b>Panel '+(i+1)+"</b> — final "+
+        fmtIn(sizes[i].w)+" × "+fmtIn(sizes[i].d)+
+        (S.shape==="curve"&&(S.split!=="h2"||i===1)?" (depth incl. curve bulge)":"")+
+        '<div class="swatches" data-panel="'+i+'">'+
+        SWATCHES.map(function(sw){
+          return '<button class="sw'+(S.panels[i].color===sw[0]?" on":"")+'" data-color="'+sw[0]+
+            '" data-name="'+sw[1]+'" style="background:'+sw[0]+'" aria-label="'+sw[1]+'"></button>';
+        }).join("")+"</div>"+
+        '<label class="f">Material name</label>'+
+        '<input type="text" data-mat="'+i+'" value="'+esc(S.panels[i].material)+'">'+
+        '<label class="f">Grain arrow \u2014 up-the-roll direction'+
+        "<small>Arrow = that side of the panel points up the roll. No arrow = direction doesn't matter.</small></label>"+
+        '<div class="chips" data-grain-panel="'+i+'">'+
+        [["","No arrow"],["N","\u2191 Back"],["S","\u2193 Front"],["W","\u2190 Left"],["E","\u2192 Right"]]
+          .map(function(o){
+            return '<button class="chip sm'+((S.panels[i].grain||"")===o[0]?" on":"")+
+              '" data-dir="'+o[0]+'">'+o[1]+"</button>";
+          }).join("")+"</div></div>";
+    })(i);
+  }
+  $("panelRows").innerHTML=html;
+  Array.prototype.forEach.call($("panelRows").querySelectorAll(".sw"),function(b){
+    b.onclick=function(){
+      var i=parseInt(b.parentNode.getAttribute("data-panel"),10);
+      S.panels[i].color=b.getAttribute("data-color");
+      S.panels[i].colorName=b.getAttribute("data-name");
+      if (/^Face — /.test(S.panels[i].material))
+        S.panels[i].material="Face — "+S.panels[i].colorName+" vinyl";
+      renderPanels();
+    };
+  });
+  Array.prototype.forEach.call($("panelRows").querySelectorAll("[data-mat]"),function(inp){
+    inp.oninput=function(){ S.panels[parseInt(inp.getAttribute("data-mat"),10)].material=inp.value; };
+  });
+  Array.prototype.forEach.call($("panelRows").querySelectorAll("[data-grain-panel] .chip"),function(b){
+    b.onclick=function(){
+      var i=parseInt(b.parentNode.getAttribute("data-grain-panel"),10);
+      S.panels[i].grain=b.getAttribute("data-dir")||"";
+      renderPanels();
+    };
+  });
+  renderGrainOther();
+}
+function grainOtherPieces(){
+  var list=[];
+  if (S.backing==="vinyl")
+    list.push({key:"bottom",label:"Bottom (material backing)",ctx:"face"});
+  /* one grain row per actual boxing piece (main strip + zipper piece) */
+  boxingPieces().forEach(function(pc){
+    list.push({key:"boxing:"+pc.firstEdge,label:pc.label,ctx:"strip"});
+  });
+  if (S.welt==="yes")
+    list.push({key:"welt",label:"Welt strip",ctx:"strip"});
+  return list;
+}
+function getGrainOther(key){
+  if (key==="bottom") return S.grainOther.bottom||"";
+  if (key==="welt") return S.grainOther.welt||"";
+  return S.grainOther.boxing[key.split(":")[1]]||"";
+}
+function setGrainOther(key,dir){
+  if (key==="bottom") S.grainOther.bottom=dir;
+  else if (key==="welt") S.grainOther.welt=dir;
+  else S.grainOther.boxing[key.split(":")[1]]=dir;
+}
+function renderGrainOther(){
+  var list=grainOtherPieces();
+  if (!list.length){ $("grainOther").innerHTML=""; return; }
+  $("grainOther").innerHTML="<h3>Grain arrows \u2014 other pieces</h3>"+
+    '<p style="color:var(--muted)">Same rule: arrow points up the roll, no arrow = direction '+
+    "doesn't matter. Boxing / welt arrows run along or across the strip.</p>"+
+    list.map(function(pc){
+      var opts=pc.ctx==="face"
+        ? [["","No arrow"],["N","\u2191 Back"],["S","\u2193 Front"],["W","\u2190 Left"],["E","\u2192 Right"]]
+        : [["","No arrow"],["E","\u2192 Along"],["W","\u2190 Along"],["N","\u2191 Across"],["S","\u2193 Across"]];
+      return '<div class="grain-row"><b>'+esc(pc.label)+'</b><div class="chips" data-grain-other="'+pc.key+'">'+
+        opts.map(function(o){
+          return '<button class="chip sm'+(getGrainOther(pc.key)===o[0]?" on":"")+
+            '" data-dir="'+o[0]+'">'+o[1]+"</button>";
+        }).join("")+"</div></div>";
+    }).join("");
+  Array.prototype.forEach.call($("grainOther").querySelectorAll("[data-grain-other] .chip"),function(b){
+    b.onclick=function(){
+      setGrainOther(b.parentNode.getAttribute("data-grain-other"),b.getAttribute("data-dir")||"");
+      renderPanels();
+    };
+  });
+}
+function summaryLines(){
+  var E=edgeList(), lines=[];
+  lines.push(backingName()+" · seam allowance "+fmtIn(S.seam)+" · welt "+(S.welt==="yes"?"yes":"no"));
+  if (S.backing!=="vinyl") lines.push("Staple margin "+fmtIn(S.staple)+" past the board edge");
+  var zipE=E.filter(function(e){return S.edges[e.id]==="zipper";});
+  if (zipE.length) lines.push(S.zipperSize+" zipper on "+zipE[0].label.toLowerCase()+" edge: "+
+    fmtIn(zipE[0].length-2)+" long (edge "+fmtIn(zipE[0].length)+" − 1″ each end)"+
+    (S.backing==="wood-wrap"
+      ? ", no hem figured \u2014 wrap-and-fold has no boxing"
+      : ", hem covers 2″ each end"+
+        " · no seam allowance between zipper boxing and normal boxing, seam on the long edges yes"));
+  else if (!isBoard()) lines.push("Zipper size "+S.zipperSize+" (no zipper edge picked)");
+  lines.push(shapeName()+" · final "+fmtIn(S.dims.w)+" × "+fmtIn(S.dims.d)+
+    (S.shape==="curve"?" to the curve chord, "+fmtIn(footprintDepth())+
+      " deep incl. the "+fmtIn(sagitta())+" curve bulge":"")+" · "+
+    heightLabel()+" "+fmtIn(S.thickness));
+  var assigned=E.filter(function(e){return S.edges[e.id];});
+  lines.push("Edges: "+(assigned.length?assigned.map(function(e){
+    return e.label+" = "+FEAT[S.edges[e.id]].label+
+      (S.edges[e.id]==="waterfall"?" R "+fmtIn(num(S.edgeRadius[e.id],0)):"");}).join(", "):"no features"));
+  if (S.backing==="wood-wrap") lines.push("Boxing: none separate \u2014 wrap-and-fold");
+  else {
+    var bp=boxingPieces();
+    if (!bp.length) lines.push("Boxing: none \u2014 waterfall on every edge");
+    else if (S.boxing==="split") lines.push("Boxing: split at corners \u2014 "+bp.length+
+      " pieces ("+bp.map(function(pc){
+        return pc.edgeNames+(pc.zipperPiece?" (zipper, separate)":"")+" "+
+          fmtIn(pc.stripLength);}).join(" / ")+")");
+    else if (bp.length===1&&bp[0].loop) lines.push("Boxing: continuous, one piece "+
+      "all the way around, "+fmtIn(bp[0].stripLength)+" strip");
+    else lines.push("Boxing: continuous \u2014 "+bp.map(function(pc){
+        return pc.zipperPiece
+          ? "separate "+pc.edgeNames+" (zipper) boxing "+fmtIn(pc.stripLength)
+          : "the "+pc.edges.length+" other edges ("+pc.edgeNames+")"+
+            (pc.hemEnds.length?" plus zipper hem":"")+" "+fmtIn(pc.stripLength);
+      }).join(" + "));
+  }
+  lines.push("Face: "+panelCount()+" panel"+(panelCount()>1?"s":"")+" — "+
+    S.panels.slice(0,panelCount()).map(function(p){return p.material;}).join(" / ")+
+    (S.photoPanels?" (from photo, seam "+(S.photoPanels.verified?"":"\u2248 ")+
+      fmtIn(S.photoPanels.seam)+" from the "+(S.photoPanels.fromEdge||"left")+" edge, "+
+      (S.photoPanels.verified?"verified by measurement":"not verified")+")":""));
+  var blankDims=blankSheetDims();
+  lines.push("Foam "+fmtIn(S.foamThickness)+" thick, "+
+    (S.dacron==="yes"
+      ? "Dacron "+fmtYd(dacronYards())+" yd of 36\u2033 wide on the materials list (doesn't change dimensions)"
+      : "no Dacron")+
+    " · cut to shape "+foamCutBoardFeet().toFixed(2)+" board ft"+
+    " · blank sheet "+foamBlankBoardFeet().toFixed(2)+" board ft ("+
+    fmtIn(blankDims.w)+" × "+fmtIn(blankDims.d)+" block)"+
+    (isBoard()?" · board "+fmtIn(S.dims.w)+" × "+fmtIn(footprintDepth())+
+      (S.shape==="curve"?" (depth incl. curve bulge)":""):""));
+  var grainBits=[];
+  S.panels.slice(0,panelCount()).forEach(function(p,i){
+    if (p.grain) grainBits.push("Panel "+(i+1)+" "+grainLabel(p.grain,"face").replace(" \u2014 points up the roll",""));
+  });
+  grainOtherPieces().forEach(function(pc){
+    var g=getGrainOther(pc.key);
+    if (g) grainBits.push(pc.label+" "+grainLabel(g,pc.ctx).replace(" \u2014 points up the roll",""));
+  });
+  lines.push(grainBits.length
+    ? "Grain arrows (point up the roll): "+grainBits.join(", ")+" \u00b7 pieces with no arrow may turn"
+    : "Grain arrows: none \u2014 direction doesn't matter, pieces may turn on the roll");
+  lines.push("Roll width "+fmtIn(S.fabricWidth)+" (Dacron 36\u2033) \u00b7 layout with \u00bc\u2033 minimum between parts");
+  return lines;
+}
+function renderReview(){
+  $("reviewSummary").innerHTML=summaryLines().map(function(l){
+    return "<li>"+esc(l)+"</li>"; }).join("");
+}
+
+/* ---------- camera flow: real photo, tap-trace, known-edge scale ----------
+   Photo numbers are ESTIMATES to verify with a tape, never exact measures.
+   One known edge sets a uniform scale. An optional second known edge plus
+   the known angle between the two edges drives an affine rectification
+   (perspective compensation) of the traced points before estimating. */
+var CAM_STEPS=["1 · Photo","2 · Trace outline","3 · Known edge",
+  "4 · Second edge + angle (optional)","5 · Face panels","6 · Confirm"];
+var camStream=null, camMsg="", camDrag=null;
+function camSegs(){
+  var pts=S.cam.points, n=pts.length, out=[], i;
+  if (n<2) return out;
+  var count=S.cam.closed?n:n-1;
+  for(i=0;i<count;i++){
+    var a=pts[i], b=pts[(i+1)%n];
+    out.push({i:i,a:a,b:b,lenPx:Math.hypot(b[0]-a[0],b[1]-a[1]),
+      mid:[(a[0]+b[0])/2,(a[1]+b[1])/2]});
+  }
+  return out;
+}
+function camSegSide(seg){
+  var pts=S.cam.points;
+  if (!pts.length) return "";
+  var xs=pts.map(function(q){return q[0];}), ys=pts.map(function(q){return q[1];});
+  var cx=(Math.min.apply(null,xs)+Math.max.apply(null,xs))/2;
+  var cy=(Math.min.apply(null,ys)+Math.max.apply(null,ys))/2;
+  var horiz=Math.abs(seg.b[0]-seg.a[0])>=Math.abs(seg.b[1]-seg.a[1]);
+  if (horiz) return seg.mid[1]>=cy?"front side":"back side";
+  return seg.mid[0]>=cx?"right side":"left side";
+}
+function camSegName(seg){ return "Edge "+(seg.i+1)+" ("+camSegSide(seg)+")"; }
+function ensureCamSelections(){
+  var segs=camSegs();
+  if (segs.length<3) return;
+  if (S.cam.knownSeg<0||S.cam.knownSeg>=segs.length){
+    /* default known edge: the bottom-most (front) edge */
+    S.cam.knownSeg=segs.slice().sort(function(a,b){return b.mid[1]-a.mid[1];})[0].i;
+  }
+  if (S.cam.secondSeg<0||S.cam.secondSeg>=segs.length||S.cam.secondSeg===S.cam.knownSeg){
+    var others=segs.filter(function(g){return g.i!==S.cam.knownSeg;});
+    S.cam.secondSeg=others.sort(function(a,b){return a.mid[0]-b.mid[0];})[0].i;
+  }
+  if (S.cam.curveSeg>=segs.length) S.cam.curveSeg=-1;
+}
+function camTransform(){
+  var pts=S.cam.points, segs=camSegs();
+  var knownLen=num(S.cam.knownLen,0);
+  if (pts.length<3||S.cam.knownSeg<0||S.cam.knownSeg>=segs.length||knownLen<=0) return null;
+  var kseg=segs[S.cam.knownSeg];
+  if (kseg.lenPx<1) return null;
+  var origin=pts[0];
+  var useSecond=S.cam.useSecond&&S.cam.secondSeg>=0&&S.cam.secondSeg<segs.length&&
+    S.cam.secondSeg!==S.cam.knownSeg&&num(S.cam.secondLen,0)>0&&
+    num(S.cam.angle,0)>5&&num(S.cam.angle,0)<175;
+  var convert;
+  if (useSecond){
+    var a=[kseg.b[0]-kseg.a[0],kseg.b[1]-kseg.a[1]];
+    var sseg=segs[S.cam.secondSeg];
+    var b=[sseg.b[0]-sseg.a[0],sseg.b[1]-sseg.a[1]];
+    var det=a[0]*b[1]-a[1]*b[0];
+    if (Math.abs(det)<1) useSecond=false;
+    else {
+      var ua=[a[0]/Math.hypot(a[0],a[1]),a[1]/Math.hypot(a[0],a[1])];
+      var sign=(a[0]*b[1]-a[1]*b[0])>=0?1:-1;
+      var th=sign*num(S.cam.angle,90)*Math.PI/180;
+      var ub=[ua[0]*Math.cos(th)-ua[1]*Math.sin(th),
+              ua[0]*Math.sin(th)+ua[1]*Math.cos(th)];
+      var A=[ua[0]*knownLen,ua[1]*knownLen];
+      var B=[ub[0]*num(S.cam.secondLen,0),ub[1]*num(S.cam.secondLen,0)];
+      convert=function(q){
+        var px=q[0]-origin[0], py=q[1]-origin[1];
+        var alpha=(px*b[1]-py*b[0])/det, beta=(a[0]*py-a[1]*px)/det;
+        return [alpha*A[0]+beta*B[0],alpha*A[1]+beta*B[1]];
+      };
+    }
+  }
+  if (!useSecond){
+    var scale=knownLen/kseg.lenPx;
+    convert=function(q){ return [(q[0]-origin[0])*scale,(q[1]-origin[1])*scale]; };
+  }
+  return { pts:pts.map(convert),
+    bulge:S.cam.bulge?convert(S.cam.bulge):null,
+    seam:S.cam.seamPts.map(convert),
+    corrected:!!useSecond };
+}
+function camEstimates(){
+  var tr=camTransform();
+  if (!tr) return null;
+  var pts=tr.pts, n=pts.length, segs=[], i;
+  var count=S.cam.closed?n:n-1;
+  for(i=0;i<count;i++){
+    var a=pts[i], b=pts[(i+1)%n];
+    segs.push({i:i,a:a,b:b,len:Math.hypot(b[0]-a[0],b[1]-a[1]),
+      mid:[(a[0]+b[0])/2,(a[1]+b[1])/2]});
+  }
+  var angles=pts.map(function(q,i){
+    var prev=pts[(i+n-1)%n], next=pts[(i+1)%n];
+    var v1=[prev[0]-q[0],prev[1]-q[1]], v2=[next[0]-q[0],next[1]-q[1]];
+    var d=Math.hypot(v1[0],v1[1])*Math.hypot(v2[0],v2[1]);
+    if (!d) return NaN;
+    return Math.acos(Math.min(1,Math.max(-1,(v1[0]*v2[0]+v1[1]*v2[1])/d)))*180/Math.PI;
+  });
+  var xs=pts.map(function(q){return q[0];}), ys=pts.map(function(q){return q[1];});
+  var bbox={minX:Math.min.apply(null,xs),maxX:Math.max.apply(null,xs),
+    minY:Math.min.apply(null,ys),maxY:Math.max.apply(null,ys)};
+  bbox.w=bbox.maxX-bbox.minX; bbox.d=bbox.maxY-bbox.minY;
+  var radius=null;
+  if (S.cam.curveSeg>=0&&S.cam.curveSeg<segs.length&&tr.bulge){
+    var cs=segs[S.cam.curveSeg];
+    var chord=cs.len;
+    var sag=Math.abs((cs.b[0]-cs.a[0])*(cs.a[1]-tr.bulge[1])-
+      (cs.a[0]-tr.bulge[0])*(cs.b[1]-cs.a[1]))/Math.max(chord,0.001);
+    if (sag>0.05) radius={chord:chord,sagitta:sag,
+      R:((chord/2)*(chord/2)+sag*sag)/(2*sag)};
+  }
+  var seam=null;
+  if (tr.seam.length===2){
+    var dx=Math.abs(tr.seam[1][0]-tr.seam[0][0]), dy=Math.abs(tr.seam[1][1]-tr.seam[0][1]);
+    if (dy>=dx) seam={dir:"v",fromEdge:"left",
+      auto:(tr.seam[0][0]+tr.seam[1][0])/2-bbox.minX,total:bbox.w};
+    else seam={dir:"h",fromEdge:"back",
+      auto:(tr.seam[0][1]+tr.seam[1][1])/2-bbox.minY,total:bbox.d};
+  }
+  return {pts:pts,segs:segs,angles:angles,bbox:bbox,radius:radius,seam:seam,
+    corrected:tr.corrected};
+}
+function camDerivedShape(){
+  var est=camEstimates();
+  if (!est) return null;
+  var notes=[], out={shape:"rect",w:est.bbox.w,d:est.bbox.d,back:S.dims.back,
+    apex:S.dims.apex,radius:S.dims.radius,est:est,notes:notes};
+  function horizSeg(bottom){
+    var hs=est.segs.filter(function(g){
+      return Math.abs(g.b[0]-g.a[0])>=Math.abs(g.b[1]-g.a[1]); });
+    if (!hs.length) return null;
+    return hs.sort(function(a,b){return bottom?b.mid[1]-a.mid[1]:a.mid[1]-b.mid[1];})[0];
+  }
+  if (est.pts.length===3){
+    var base=horizSeg(true);
+    var top=est.pts.slice().sort(function(a,b){return a[1]-b[1];})[0];
+    out.shape="tri"; out.w=base?base.len:est.bbox.w; out.d=est.bbox.d;
+    out.apex=top[0]-est.bbox.minX;
+  } else if (est.radius){
+    out.shape="curve"; out.w=est.radius.chord;
+    out.d=Math.max(est.bbox.d-est.radius.sagitta,1);
+    out.radius=est.radius.R;
+    notes.push("Curved edge loaded as the curved front; depth is to the curve chord "+
+      "(bulge "+fmtIn(est.radius.sagitta)+" past it).");
+    if (camSegSide(camSegs()[S.cam.curveSeg])!=="front side")
+      notes.push("The curved edge you marked isn't on the front side of the photo — "+
+        "it's still loaded as a curved front, so check the orientation.");
+  } else {
+    var front=horizSeg(true), back=horizSeg(false);
+    out.w=front?front.len:est.bbox.w; out.d=est.bbox.d;
+    if (back&&front&&back.i!==front.i&&Math.abs(back.len-out.w)/Math.max(out.w,1)>0.04){
+      out.shape="trap"; out.back=back.len;
+    } else out.shape="rect";
+  }
+  if (est.pts.length>4&&!est.radius)
+    notes.push("Outline had "+est.pts.length+" points — loaded as the nearest "+
+      "rectangle/trapezoid from its width, depth, and back edge. Check every dimension.");
+  if (!est.corrected)
+    notes.push("No second-edge correction: a tilted photo skews these estimates. "+
+      "The optional step 4 tightens them up.");
+  return out;
+}
+function camEstimatesHtml(){
+  var est=camEstimates();
+  if (!est) return '<div class="note">Pick the known edge and enter its real dimension '+
+    "and the other edges, angles"+(S.cam.curveSeg>=0?", and curve radius":"")+
+    " will be estimated here.</div>";
+  var html='<div class="ok"><b>Estimates from the photo'+
+    (est.corrected?" (second-edge angle correction applied)":"")+
+    " — verify with a tape:</b><br>"+
+    est.segs.map(function(g){
+      var tag=g.i===S.cam.knownSeg?" (known)":
+        (est.corrected&&g.i===S.cam.secondSeg?" (second)":
+        (g.i===S.cam.curveSeg?" (curved)":""));
+      return "Edge "+(g.i+1)+tag+" ≈ "+fmtIn(g.len);
+    }).join(" · ")+"<br>Corner angles ≈ "+
+    est.angles.map(function(a){return isFinite(a)?Math.round(a)+"°":"?";}).join(" / ");
+  if (est.radius)
+    html+="<br>Curve: chord ≈ "+fmtIn(est.radius.chord)+", bulge ≈ "+
+      fmtIn(est.radius.sagitta)+", radius ≈ "+fmtIn(est.radius.R);
+  else if (S.cam.curveSeg>=0)
+    html+="<br>Curved edge marked — tap <b>Curve bulge</b> mode and tap the outermost "+
+      "point of the curve to estimate its radius.";
+  if (est.seam)
+    html+="<br>Panel seam ≈ "+fmtIn(est.seam.auto)+" from the "+est.seam.fromEdge+
+      " edge (auto-dimensioned, verify in step 5)";
+  return html+"</div>";
+}
+function camSegListHtml(){
+  var segs=camSegs(), est=camEstimates();
+  if (segs.length<1)
+    return '<p style="color:var(--muted)">No outline traced yet — tap the corners on the photo.</p>';
+  return segs.map(function(g){
+    var lenTxt=est?" ≈ "+fmtIn(est.segs[g.i].len)+" (estimate)":"";
+    return '<div class="seg-row"><span class="grow"><b>'+camSegName(g)+"</b>"+lenTxt+"</span>"+
+      '<button data-cam-known="'+g.i+'" class="'+(S.cam.knownSeg===g.i?"on":"")+'">Known</button>'+
+      '<button data-cam-second="'+g.i+'" class="'+(S.cam.secondSeg===g.i?"on":"")+'">Second</button>'+
+      '<button data-cam-curve="'+g.i+'" class="'+(S.cam.curveSeg===g.i?"curve-on":"")+'">Curve</button></div>';
+  }).join("");
+}
+function camOverlaySvg(){
+  var W=S.camImgW,H=S.camImgH,fs=Math.max(W,H)/26,r=Math.max(W,H)*0.013;
+  var pts=S.cam.points,segs=camSegs(),out="";
+  if (pts.length>=3&&S.cam.closed)
+    out+='<polygon points="'+pts.map(function(q){return q[0]+","+q[1];}).join(" ")+
+      '" fill="rgba(15,118,110,0.16)" stroke="none"/>';
+  segs.forEach(function(g){
+    var col="#ffffff",wdt=fs/6,dash="";
+    if (g.i===S.cam.knownSeg){col="#14b8a6";wdt=fs/3.4;}
+    if (S.cam.useSecond&&g.i===S.cam.secondSeg){col="#a78bfa";wdt=fs/3.4;}
+    if (g.i===S.cam.curveSeg){col="#f59e0b";wdt=fs/3.4;dash=' stroke-dasharray="'+(fs/1.6)+" "+(fs/2.4)+'"';}
+    if (g.i===S.cam.curveSeg&&S.cam.bulge){
+      var cx=2*S.cam.bulge[0]-(g.a[0]+g.b[0])/2, cy=2*S.cam.bulge[1]-(g.a[1]+g.b[1])/2;
+      out+='<path d="M'+g.a[0]+","+g.a[1]+" Q"+cx+","+cy+" "+g.b[0]+","+g.b[1]+
+        '" fill="none" stroke="'+col+'" stroke-width="'+wdt+'"'+dash+' stroke-linecap="round"/>';
+    } else {
+      out+='<line x1="'+g.a[0]+'" y1="'+g.a[1]+'" x2="'+g.b[0]+'" y2="'+g.b[1]+
+        '" stroke="rgba(0,0,0,0.55)" stroke-width="'+(wdt*1.9)+'" stroke-linecap="round"/>'+
+        '<line x1="'+g.a[0]+'" y1="'+g.a[1]+'" x2="'+g.b[0]+'" y2="'+g.b[1]+
+        '" stroke="'+col+'" stroke-width="'+wdt+'"'+dash+' stroke-linecap="round"/>';
+    }
+    out+='<text x="'+g.mid[0]+'" y="'+(g.mid[1]-fs*0.35)+'" font-size="'+(fs*0.8)+
+      '" font-weight="800" fill="#fff" stroke="rgba(0,0,0,0.7)" stroke-width="'+(fs/8)+
+      '" style="paint-order:stroke" text-anchor="middle">'+(g.i+1)+"</text>";
+  });
+  if (S.cam.seamPts.length){
+    if (S.cam.seamPts.length===2)
+      out+='<line x1="'+S.cam.seamPts[0][0]+'" y1="'+S.cam.seamPts[0][1]+
+        '" x2="'+S.cam.seamPts[1][0]+'" y2="'+S.cam.seamPts[1][1]+
+        '" stroke="#f59e0b" stroke-width="'+(fs/3.6)+'" stroke-dasharray="'+(fs/1.5)+" "+(fs/2.2)+'"/>';
+    S.cam.seamPts.forEach(function(q){
+      out+='<rect x="'+(q[0]-r)+'" y="'+(q[1]-r)+'" width="'+(2*r)+'" height="'+(2*r)+
+        '" fill="#f59e0b" stroke="#fff" stroke-width="'+(fs/10)+'"/>';
+    });
+  }
+  if (S.cam.bulge)
+    out+='<circle cx="'+S.cam.bulge[0]+'" cy="'+S.cam.bulge[1]+'" r="'+(r*1.15)+
+      '" fill="#f59e0b" stroke="#fff" stroke-width="'+(fs/9)+'"/>';
+  pts.forEach(function(q,i){
+    out+='<circle cx="'+q[0]+'" cy="'+q[1]+'" r="'+r+'" fill="#fff" stroke="#0f766e" stroke-width="'+(fs/8)+'"/>'+
+      '<text x="'+q[0]+'" y="'+(q[1]-r*1.7)+'" font-size="'+(fs*0.72)+
+      '" font-weight="700" fill="#fff" stroke="rgba(0,0,0,0.7)" stroke-width="'+(fs/9)+
+      '" style="paint-order:stroke" text-anchor="middle">'+(i+1)+"</text>";
+  });
+  return out;
+}
+function renderCamCanvas(){
+  var el=$("camCanvas");
+  if (S.camPhotoSrc){
+    el.innerHTML='<div class="photo-wrap"><img id="camPhotoImg" alt="Your cushion photo" src="'+
+      S.camPhotoSrc+'"><svg id="camOverlay" viewBox="0 0 '+S.camImgW+" "+S.camImgH+
+      '" preserveAspectRatio="none" role="img" aria-label="Tap to trace the cushion outline"></svg></div>'+
+      '<p style="color:var(--muted);font-size:.9rem;margin:.5rem 0 0">'+
+      esc(S.cam.photoName||"Photo loaded")+" · tap the photo to trace. Drag a point to adjust it.</p>";
+  } else {
+    el.innerHTML='<div class="photo-wrap" style="background:var(--canvas)">'+
+      '<svg id="camOverlay" viewBox="0 0 '+S.camImgW+" "+S.camImgH+
+      '" preserveAspectRatio="none" style="position:relative;display:block;width:100%;height:auto;aspect-ratio:'+
+      S.camImgW+"/"+S.camImgH+'" role="img" aria-label="No photo yet"></svg></div>'+
+      '<p style="color:var(--muted);font-size:.9rem;margin:.5rem 0 0">'+
+      (S.cam.points.length
+        ? "Trace restored from this device — the photo itself isn't saved with a job. "+
+          "Take/pick the photo again to see it under the trace, or keep working from the trace."
+        : "No photo yet — take or pick one, or use the sample board to see how tracing works.")+"</p>";
+  }
+  updateCamOverlay();
+  attachCamPointer();
+}
+function updateCamOverlay(){
+  var svg=$("camOverlay");
+  if (svg) svg.innerHTML=camOverlaySvg();
+}
+function attachCamPointer(){
+  var svg=$("camOverlay");
+  if (!svg) return;
+  function toPhoto(e){
+    var rect=svg.getBoundingClientRect();
+    return [Math.min(Math.max((e.clientX-rect.left)/rect.width*S.camImgW,0),S.camImgW),
+            Math.min(Math.max((e.clientY-rect.top)/rect.height*S.camImgH,0),S.camImgH)];
+  }
+  function nearIdx(list,q,thr){
+    var best=-1,bd=thr;
+    list.forEach(function(p,i){
+      var d=Math.hypot(p[0]-q[0],p[1]-q[1]);
+      if (d<bd){bd=d;best=i;}
+    });
+    return best;
+  }
+  svg.onpointerdown=function(e){
+    e.preventDefault();
+    var q=toPhoto(e), thr=Math.max(S.camImgW,S.camImgH)*0.045;
+    var pi=nearIdx(S.cam.points,q,thr);
+    var si=nearIdx(S.cam.seamPts,q,thr);
+    camDrag={start:q,moved:false,kind:null,idx:-1};
+    if (S.cam.mode==="seam"&&si>=0){camDrag.kind="seam";camDrag.idx=si;}
+    else if (S.cam.mode==="curve"&&S.cam.bulge&&
+      Math.hypot(S.cam.bulge[0]-q[0],S.cam.bulge[1]-q[1])<thr){camDrag.kind="bulge";}
+    else if (pi>=0&&(S.cam.mode==="trace"||S.cam.mode==="select")){
+      camDrag.kind="point";camDrag.idx=pi;
+    }
+    try{svg.setPointerCapture(e.pointerId);}catch(err){}
+  };
+  svg.onpointermove=function(e){
+    if (!camDrag||!camDrag.kind) return;
+    var q=toPhoto(e);
+    if (Math.hypot(q[0]-camDrag.start[0],q[1]-camDrag.start[1])>
+        Math.max(S.camImgW,S.camImgH)*0.006) camDrag.moved=true;
+    if (!camDrag.moved) return;
+    if (camDrag.kind==="point") S.cam.points[camDrag.idx]=q;
+    if (camDrag.kind==="seam"){S.cam.seamPts[camDrag.idx]=q;S.cam.panelVerified=false;}
+    if (camDrag.kind==="bulge") S.cam.bulge=q;
+    updateCamOverlay();
+  };
+  svg.onpointerup=function(e){
+    var wasDrag=camDrag&&camDrag.moved;
+    var q=toPhoto(e);
+    camDrag=null;
+    if (wasDrag){ renderCamera(); return; }
+    camTap(q);
+  };
+}
+function camTap(q){
+  camMsg="";
+  var thr=Math.max(S.camImgW,S.camImgH)*0.045;
+  if (S.cam.mode==="trace"){
+    if (S.cam.points.length>=3&&
+        Math.hypot(S.cam.points[0][0]-q[0],S.cam.points[0][1]-q[1])<thr){
+      S.cam.closed=true;
+      camMsg="Outline closed. Mark any curved edge, then set the known edge.";
+    } else {
+      S.cam.points.push(q);
+      if (S.cam.points.length>=3) S.cam.closed=true;
+    }
+  } else if (S.cam.mode==="select"){
+    var segs=camSegs(),best=-1,bd=1e18;
+    segs.forEach(function(g){
+      var vx=g.b[0]-g.a[0],vy=g.b[1]-g.a[1];
+      var t=Math.min(1,Math.max(0,((q[0]-g.a[0])*vx+(q[1]-g.a[1])*vy)/
+        Math.max(vx*vx+vy*vy,0.001)));
+      var d=Math.hypot(q[0]-(g.a[0]+t*vx),q[1]-(g.a[1]+t*vy));
+      if (d<bd){bd=d;best=g.i;}
+    });
+    if (best>=0){
+      if (S.camStep===3){S.cam.secondSeg=best;S.cam.useSecond=true;}
+      else S.cam.knownSeg=best;
+    }
+  } else if (S.cam.mode==="curve"){
+    if (S.cam.curveSeg<0){
+      var segs2=camSegs();
+      if (segs2.length){
+        S.cam.curveSeg=segs2.slice().sort(function(a,b){
+          return Math.hypot(a.mid[0]-q[0],a.mid[1]-q[1])-
+                 Math.hypot(b.mid[0]-q[0],b.mid[1]-q[1]); })[0].i;
+      }
+    }
+    S.cam.bulge=q;
+    camMsg="Curve bulge marked — radius estimates once the known edge is set.";
+  } else if (S.cam.mode==="seam"){
+    if (S.cam.seamPts.length>=2) S.cam.seamPts=[];
+    S.cam.seamPts.push(q);
+    S.cam.panelVerified=false;
+    camMsg=S.cam.seamPts.length===2
+      ? "Seam marked. Its position is auto-dimensioned below — verify it by measuring from the edge."
+      : "One seam end marked — tap the other end of the seam.";
+  }
+  ensureCamSelections();
+  renderCamera();
+}
+function stopLiveCamera(){
+  if (camStream){ camStream.getTracks().forEach(function(t){t.stop();}); camStream=null; }
+}
+function setCamPhoto(src,w,h,name,keepTrace){
+  stopLiveCamera();
+  S.camPhotoSrc=src; S.camImgW=w; S.camImgH=h; S.cam.photoName=name||"Photo loaded";
+  if (!keepTrace){
+    S.cam.points=[]; S.cam.seamPts=[]; S.cam.bulge=null; S.cam.curveSeg=-1;
+    S.cam.knownSeg=-1; S.cam.secondSeg=-1; S.cam.panelVerified=false;
+    S.cam.panelVerify=""; S.cam.mode="trace";
+  }
+  camMsg="";
+  S.camStep=1;
+  renderCamera();
+}
+function loadPhotoFile(file){
+  if (!file) return;
+  function drawToCanvas(source,sw,sh){
+    var maxDim=1600, scale=Math.min(1,maxDim/Math.max(sw,sh));
+    var cv=document.createElement("canvas");
+    cv.width=Math.round(sw*scale); cv.height=Math.round(sh*scale);
+    cv.getContext("2d").drawImage(source,0,0,cv.width,cv.height);
+    setCamPhoto(cv.toDataURL("image/jpeg",0.87),cv.width,cv.height,
+      "Photo: "+(file.name||"camera photo"));
+  }
+  function fail(){
+    camMsg="That photo couldn't be read here (some phones save HEIC). "+
+      "Try the live camera button, or pick a JPEG/PNG photo.";
+    renderCamera();
+  }
+  if (window.createImageBitmap){
+    createImageBitmap(file,{imageOrientation:"from-image"}).then(function(bmp){
+      drawToCanvas(bmp,bmp.width,bmp.height);
+    },function(){
+      createImageBitmap(file).then(function(bmp){drawToCanvas(bmp,bmp.width,bmp.height);},fail);
+    });
+  } else {
+    var url=URL.createObjectURL(file), img=new Image();
+    img.onload=function(){drawToCanvas(img,img.naturalWidth,img.naturalHeight);
+      URL.revokeObjectURL(url);};
+    img.onerror=fail;
+    img.src=url;
+  }
+}
+function makeSamplePhoto(){
+  var cv=document.createElement("canvas"); cv.width=860; cv.height=600;
+  var c=cv.getContext("2d");
+  c.fillStyle="#8b93a1"; c.fillRect(0,0,860,600);
+  c.fillStyle="#6e7684"; c.fillRect(0,455,860,145);
+  c.beginPath();
+  c.moveTo(150,120); c.lineTo(710,95); c.lineTo(760,430);
+  c.quadraticCurveTo(435,560,110,460); c.closePath();
+  c.fillStyle="#b08968"; c.fill();
+  c.strokeStyle="#7a5c3e"; c.lineWidth=5; c.stroke();
+  c.beginPath(); c.moveTo(360,108); c.lineTo(350,472);
+  c.strokeStyle="#96754f"; c.lineWidth=4; c.setLineDash([12,9]); c.stroke();
+  c.setLineDash([]);
+  c.fillStyle="#e8eef5"; c.font="700 22px sans-serif";
+  c.fillText("SAMPLE BOARD (demo — not your cushion)",18,578);
+  setCamPhoto(cv.toDataURL("image/jpeg",0.9),860,600,"Sample board (demo)",true);
+  S.cam.points=[[150,120],[710,95],[760,430],[110,460]];
+  S.cam.closed=true; S.cam.curveSeg=2; S.cam.bulge=[435,505];
+  S.cam.seamPts=[[360,108],[350,472]];
+  S.cam.knownSeg=2; S.cam.secondSeg=3; S.cam.knownLen="48";
+  S.cam.mode="trace"; S.camStep=1;
+  camMsg="Sample outline traced for you — drag points, then walk the steps. "+
+    "Front edge is the known edge at 48″.";
+  renderCamera();
+}
+function camModeChipsHtml(){
+  var modes=[["trace","✏️ Trace points"],["select","👆 Select edge"],
+    ["curve","◠ Curve bulge"],["seam","🧵 Panel seam"]];
+  return '<div class="chips" id="camModeChips">'+modes.map(function(m){
+    return '<button class="chip sm'+(S.cam.mode===m[0]?" on":"")+
+      '" data-cam-mode="'+m[0]+'">'+m[1]+"</button>";
+  }).join("")+"</div>";
+}
+function renderCamera(){
+  ensureCamSelections();
+  $("camSteps").innerHTML=CAM_STEPS.map(function(l,i){
+    return '<button class="chip sm'+(S.camStep===i?" on":"")+'" data-cam="'+i+'">'+l+"</button>";
+  }).join("");
+  Array.prototype.forEach.call($("camSteps").children,function(b){
+    b.onclick=function(){ S.camStep=parseInt(b.getAttribute("data-cam"),10);
+      if (S.camStep!==0) stopLiveCamera();
+      renderCamera(); };
+  });
+  renderCamCanvas();
+  var p="", est=camEstimates();
+  if (camMsg) p+='<div class="warn">'+esc(camMsg)+"</div>";
+  if (S.camStep===0){
+    var liveOK=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+    p+="<h3 style='margin-top:0'>Take a picture of the cushion or board</h3>"+
+      "<p>Shoot from above-ish with the whole outline in frame. Straight-on is best — "+
+      "a tilted shot still works with the second-edge correction in step 4, but every "+
+      "photo number stays an <b>estimate to verify</b>.</p>"+
+      '<label class="btn primary wide" for="camFileCapture" style="display:block;text-align:center">📷 Take a photo</label>'+
+      '<input type="file" id="camFileCapture" accept="image/*" capture="environment" class="hidden">'+
+      '<label class="btn wide" for="camFilePick" style="display:block;text-align:center;margin-top:10px">🖼 Pick a photo from the device</label>'+
+      '<input type="file" id="camFilePick" accept="image/*" class="hidden">'+
+      (liveOK
+        ? '<button class="btn wide" id="camLive" style="margin-top:10px">🎥 Use live camera here</button>'+
+          '<video class="camvideo hidden" id="camVideo" playsinline muted style="margin-top:10px"></video>'+
+          '<div class="row hidden" id="camLiveBtns" style="margin-top:10px">'+
+          '<button class="btn primary" id="camShootLive">Capture photo</button>'+
+          '<button class="btn" id="camStopLive">Stop camera</button></div>'
+        : '<div class="note">Live camera isn\'t available in this view — the photo buttons above still work.</div>')+
+      '<button class="btn wide" id="camSample" style="margin-top:10px">Use the sample board (demo trace)</button>'+
+      (S.camPhotoSrc
+        ? '<div class="ok">Photo loaded: '+esc(S.cam.photoName)+
+          ". Taking/picking a new photo starts a fresh trace.</div>" : "")+
+      '<p style="color:var(--muted);font-size:.92rem">The photo stays on this device and '+
+      "isn't saved with the job (too big for browser storage) — the traced outline, scale, "+
+      "and seam marks are saved.</p>";
+  } else if (S.camStep===1){
+    p+="<h3 style='margin-top:0'>Trace the outline</h3>"+
+      "<p>Tap each <b>corner in order around the cushion</b> (back-left, back-right, "+
+      "front-right, front-left is a good order). The outline closes itself; drag any "+
+      "point to adjust it. For a curved edge, tap its two corners like normal, mark it "+
+      "<b>Curve</b> below, then use <b>Curve bulge</b> mode and tap the outermost point of the curve.</p>"+
+      camModeChipsHtml()+
+      '<div class="row" style="margin-top:10px">'+
+      '<button class="btn" id="camUndo">Undo point</button>'+
+      '<button class="btn" id="camClear">Clear trace</button></div>'+
+      "<h3>Edges</h3>"+camSegListHtml()+
+      '<div id="camEstimates">'+camEstimatesHtml()+"</div>";
+  } else if (S.camStep===2){
+    p+="<h3 style='margin-top:0'>Pick a known edge, enter its dimension</h3>"+
+      "<p>Tap <b>Known</b> on the edge you measured (or use Select-edge mode and tap it "+
+      "on the photo), then type its real length — fractions welcome. That one number "+
+      "sets the scale for the whole shape.</p>"+
+      camModeChipsHtml()+"<h3>Edges</h3>"+camSegListHtml()+
+      '<label class="f">Known edge measures (in)</label>'+
+      '<input type="text" class="measure" id="camKnownLen" aria-label="Known edge measures (in)" value="'+esc(S.cam.knownLen)+
+      '" placeholder="e.g. 48 ½" inputmode="decimal" autocomplete="off">'+
+      '<div id="camEstimates" style="margin-top:10px">'+camEstimatesHtml()+"</div>";
+  } else if (S.camStep===3){
+    p+="<h3 style='margin-top:0'>Optional: second known edge + angle</h3>"+
+      "<p>For camera-angle / perspective compensation, pick a <b>second</b> edge you "+
+      "measured and enter the <b>known angle between the two edges</b> (90° for a square "+
+      "corner). Two lengths and the angle between them pin down how tilted the photo was. "+
+      "Still an estimate — verify on the Draw step.</p>"+
+      '<div class="chips"><button class="chip'+(S.cam.useSecond?" on":"")+
+      '" id="camUseSecond">Use second-edge correction</button>'+
+      '<button class="chip'+(!S.cam.useSecond?" on":"")+
+      '" id="camSkipSecond">Skip it</button></div>'+
+      camModeChipsHtml()+"<h3>Edges</h3>"+camSegListHtml()+
+      '<div class="row"><div><label class="f">Second edge measures (in)</label>'+
+      '<input type="text" class="measure" id="camSecondLen" aria-label="Second edge measures (in)" value="'+esc(S.cam.secondLen)+
+      '" placeholder="e.g. 24 ¼" inputmode="decimal" autocomplete="off"></div>'+
+      '<div><label class="f">Angle between the two edges (°)</label>'+
+      '<input type="text" id="camAngle" aria-label="Angle between the two edges (degrees)" value="'+esc(S.cam.angle)+
+      '" inputmode="decimal" autocomplete="off"></div></div>'+
+      '<div id="camEstimates" style="margin-top:10px">'+camEstimatesHtml()+"</div>";
+  } else if (S.camStep===4){
+    var seam=est?est.seam:null;
+    p+="<h3 style='margin-top:0'>Face panels from the photo</h3>"+
+      "<p>Use <b>Panel seam</b> mode and tap the two ends of a face-panel seam on the photo. "+
+      "It's pulled in and <b>auto-dimensioned</b> from the scale you set — then you verify "+
+      "it by measuring from the edge. No seam? Skip to Confirm for a single panel.</p>"+
+      camModeChipsHtml()+
+      (seam
+        ? '<div class="ok">Seam auto-dimensioned at <b>≈ '+fmtIn(seam.auto)+
+          "</b> from the "+seam.fromEdge+" edge (estimate). Panel 1 ≈ "+fmtIn(seam.auto)+
+          " · Panel 2 ≈ "+fmtIn(seam.total-seam.auto)+" across the "+fmtIn(seam.total)+".</div>"
+        : '<div class="note">'+(S.cam.seamPts.length===2
+            ? "Seam marked — set the known edge in step 3 to auto-dimension it."
+            : "No seam marked yet ("+S.cam.seamPts.length+"/2 ends tapped).")+"</div>")+
+      '<label class="f">Verify: measured from the '+(seam?seam.fromEdge:"nearest")+
+      ' edge to the seam (in)</label>'+
+      '<input type="text" class="measure" id="camPanelVerify" aria-label="Measured distance from edge to panel seam (in)" value="'+esc(S.cam.panelVerify)+
+      '" placeholder="measure &amp; type, e.g. 18 ⅜" inputmode="decimal" autocomplete="off">'+
+      '<button class="btn wide" id="camVerifyPanel" style="margin-top:10px">Verify seam measurement</button>'+
+      (S.cam.panelVerified
+        ? '<div class="ok"><b>Verified:</b> seam at '+fmtIn(num(S.cam.panelVerify,0))+
+          " from the "+(seam?seam.fromEdge:"")+" edge"+
+          (seam&&Math.abs(num(S.cam.panelVerify,0)-seam.auto)>0.01
+            ? " — photo estimate was ≈ "+fmtIn(seam.auto)+", panels will use your measurement."
+            : " — matches the photo estimate.")+"</div>"
+        : '<div class="warn">Not verified yet — the panel split is still the photo estimate.</div>');
+  } else {
+    var der=camDerivedShape();
+    p+="<h3 style='margin-top:0'>Confirm the starting shape</h3>";
+    if (!der){
+      p+='<div class="warn">Not enough to load yet: trace at least 3 corners and set a '+
+        "known edge with its real dimension (steps 2–3).</div>";
+    } else {
+      var shapeLabel={rect:"Rectangle",trap:"Trapezoid",tri:"Triangle",curve:"Curved front"}[der.shape];
+      p+="<p><b>"+shapeLabel+"</b> · ≈ "+fmtIn(der.w)+" wide × "+fmtIn(der.d)+" deep"+
+        (der.shape==="trap"?" · back ≈ "+fmtIn(der.back):"")+
+        (der.shape==="tri"?" · apex ≈ "+fmtIn(der.apex)+" from the left":"")+
+        (der.shape==="curve"?" · front radius ≈ "+fmtIn(der.radius):"")+
+        " <b>(estimates — verify each one with a tape on the Draw step)</b>.</p>"+
+        (der.est.seam
+          ? "<p>Face panels: <b>2 panels</b>, seam "+
+            (S.cam.panelVerified?fmtIn(num(S.cam.panelVerify,0))+" (verified)"
+              :"≈ "+fmtIn(der.est.seam.auto)+" (photo estimate, not verified)")+
+            " from the "+der.est.seam.fromEdge+" edge.</p>"
+          : "<p>Face panels: <b>single panel</b> (no seam marked).</p>")+
+        der.notes.map(function(n){return '<div class="note">'+esc(n)+"</div>";}).join("")+
+        '<div id="camEstimates">'+camEstimatesHtml()+"</div>"+
+        '<button class="btn primary wide" id="camUse" style="margin-top:10px">Load shape + panels into Draw step →</button>';
+    }
+  }
+  $("camPanel").innerHTML=p;
+  enhanceMeasureInputs($("camPanel"));
+  $("camBack").disabled=S.camStep===0;
+  $("camNext").textContent=S.camStep===CAM_STEPS.length-1?"Load into Draw →":"Next";
+  /* bindings */
+  Array.prototype.forEach.call(document.querySelectorAll("[data-cam-mode]"),function(b){
+    b.onclick=function(){ S.cam.mode=b.getAttribute("data-cam-mode"); renderCamera(); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-cam-known]"),function(b){
+    b.onclick=function(){ S.cam.knownSeg=parseInt(b.getAttribute("data-cam-known"),10);
+      if (S.cam.secondSeg===S.cam.knownSeg) S.cam.secondSeg=-1;
+      ensureCamSelections(); renderCamera(); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-cam-second]"),function(b){
+    b.onclick=function(){ S.cam.secondSeg=parseInt(b.getAttribute("data-cam-second"),10);
+      S.cam.useSecond=true; renderCamera(); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-cam-curve]"),function(b){
+    b.onclick=function(){
+      var i=parseInt(b.getAttribute("data-cam-curve"),10);
+      if (S.cam.curveSeg===i){ S.cam.curveSeg=-1; S.cam.bulge=null; }
+      else { S.cam.curveSeg=i; S.cam.mode="curve";
+        camMsg="Now tap the outermost point of that curve on the photo."; }
+      renderCamera();
+    };
+  });
+  function refreshEstimates(){
+    var el=$("camEstimates"); if (el) el.innerHTML=camEstimatesHtml();
+    updateCamOverlay();
+  }
+  var kl=$("camKnownLen");
+  if (kl) kl.oninput=function(){ S.cam.knownLen=kl.value; refreshEstimates(); };
+  var sl=$("camSecondLen");
+  if (sl) sl.oninput=function(){ S.cam.secondLen=sl.value; refreshEstimates(); };
+  var an=$("camAngle");
+  if (an) an.oninput=function(){ S.cam.angle=an.value; refreshEstimates(); };
+  var undo=$("camUndo");
+  if (undo) undo.onclick=function(){ S.cam.points.pop(); ensureCamSelections(); renderCamera(); };
+  var clear=$("camClear");
+  if (clear) clear.onclick=function(){
+    S.cam.points=[]; S.cam.seamPts=[]; S.cam.bulge=null; S.cam.curveSeg=-1;
+    S.cam.knownSeg=-1; S.cam.secondSeg=-1; S.cam.panelVerified=false; renderCamera();
+  };
+  var use2=$("camUseSecond");
+  if (use2) use2.onclick=function(){ S.cam.useSecond=true; S.cam.mode="select"; renderCamera(); };
+  var skip2=$("camSkipSecond");
+  if (skip2) skip2.onclick=function(){ S.cam.useSecond=false; renderCamera(); };
+  var pv=$("camPanelVerify");
+  if (pv) pv.oninput=function(){ S.cam.panelVerify=pv.value; S.cam.panelVerified=false; };
+  var vb=$("camVerifyPanel");
+  if (vb) vb.onclick=function(){
+    var est2=camEstimates(), v=num(S.cam.panelVerify,NaN);
+    if (est2&&est2.seam&&isFinite(v)&&v>0&&v<est2.seam.total) S.cam.panelVerified=true;
+    else { S.cam.panelVerified=false;
+      camMsg="Enter your measured distance from the edge to the seam (it has to fall inside the cushion)."; }
+    renderCamera();
+  };
+  var use=$("camUse"); if (use) use.onclick=useCamShape;
+  var sample=$("camSample"); if (sample) sample.onclick=makeSamplePhoto;
+  ["camFileCapture","camFilePick"].forEach(function(id){
+    var inp=$(id);
+    if (inp) inp.onchange=function(){ loadPhotoFile(inp.files&&inp.files[0]); };
+  });
+  var live=$("camLive");
+  if (live) live.onclick=function(){
+    camMsg="";
+    navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false})
+      .then(function(stream){
+        camStream=stream;
+        var v=$("camVideo");
+        if (!v){ stopLiveCamera(); return; }
+        v.srcObject=stream; v.classList.remove("hidden");
+        $("camLiveBtns").classList.remove("hidden");
+        v.play();
+      },function(){
+        camMsg="Live camera was blocked or unavailable here — use Take a photo / Pick a photo instead.";
+        renderCamera();
+      });
+  };
+  var shoot=$("camShootLive");
+  if (shoot) shoot.onclick=function(){
+    var v=$("camVideo");
+    if (!v||!v.videoWidth){ camMsg="Camera isn't showing a picture yet — give it a second."; renderCamera(); return; }
+    var cv=document.createElement("canvas");
+    var scale=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight));
+    cv.width=Math.round(v.videoWidth*scale); cv.height=Math.round(v.videoHeight*scale);
+    cv.getContext("2d").drawImage(v,0,0,cv.width,cv.height);
+    setCamPhoto(cv.toDataURL("image/jpeg",0.87),cv.width,cv.height,"Live camera photo");
+  };
+  var stop=$("camStopLive");
+  if (stop) stop.onclick=function(){ stopLiveCamera(); renderCamera(); };
+}
+function camAdvance(){
+  camMsg="";
+  if (S.camStep===0&&!S.camPhotoSrc&&!S.cam.points.length){
+    camMsg="Take or pick a photo first — or use the sample board to see the flow.";
+    renderCamera(); return;
+  }
+  if (S.camStep===1&&S.cam.points.length<3){
+    camMsg="Tap at least 3 corners on the photo to trace the outline.";
+    renderCamera(); return;
+  }
+  if (S.camStep===2&&!camEstimates()){
+    camMsg="Pick the known edge and enter its real dimension to set the scale.";
+    renderCamera(); return;
+  }
+  if (S.camStep<CAM_STEPS.length-1){
+    S.camStep++;
+    if (S.camStep===4) S.cam.mode="seam";
+    if (S.camStep===2||S.camStep===3) S.cam.mode="select";
+    stopLiveCamera();
+    renderCamera();
+  } else useCamShape();
+}
+function useCamShape(){
+  var der=camDerivedShape();
+  if (!der){
+    camMsg="Trace at least 3 corners and set a known edge before loading the shape.";
+    S.camStep=S.cam.points.length<3?1:2;
+    renderCamera(); return;
+  }
+  function round16(x){ return Math.round(x*16)/16; }
+  S.shape=der.shape;
+  S.dims.w=Math.max(round16(der.w),1);
+  S.dims.d=Math.max(round16(der.d),1);
+  if (der.shape==="trap") S.dims.back=Math.min(Math.max(round16(der.back),1),S.dims.w);
+  if (der.shape==="tri") S.dims.apex=Math.min(Math.max(round16(der.apex),0.5),S.dims.w-0.5);
+  if (der.shape==="curve") S.dims.radius=Math.max(Math.round(der.radius*2)/2,S.dims.w/2+0.5);
+  var seam=der.est.seam;
+  if (seam){
+    var seamVal=S.cam.panelVerified?num(S.cam.panelVerify,seam.auto):seam.auto;
+    S.split=seam.dir==="v"?"v2":"h2";
+    S.splitPct=Math.round(Math.min(Math.max(seamVal/seam.total*100,15),85));
+    $("splitPct").value=S.splitPct;
+    S.photoPanels={autoSeam:seam.auto,seam:seamVal,verified:S.cam.panelVerified,
+      fromEdge:seam.fromEdge};
+  } else {
+    S.split="single"; S.photoPanels=null;
+  }
+  stopLiveCamera();
+  goStep(1);
+}
+function openCamera(){
+  S.inCamera=true;
+  var jd=$("jobsDetails"); if (jd) jd.open=false;
+  if (!S.camPhotoSrc&&!S.cam.points.length) S.camStep=0;
+  STEPS.forEach(function(s){ $("step-"+s.id).classList.remove("on"); });
+  $("step-camera").classList.add("on");
+  $("stepCount").textContent="Camera";
+  $("navNext").textContent="Next →"; $("navBack").disabled=false;
+  renderCamera(); renderStepper(); window.scrollTo(0,0);
+}
+
+/* ---------- wiring ---------- */
+Array.prototype.forEach.call($("backingOpts").children,function(b){
+  b.onclick=function(){ S.backing=b.getAttribute("data-backing"); renderOptions(); };
+});
+Array.prototype.forEach.call($("weltChips").children,function(b){
+  b.onclick=function(){ S.welt=b.getAttribute("data-welt"); renderOptions(); };
+});
+Array.prototype.forEach.call($("boxingOpts").children,function(b){
+  b.onclick=function(){ S.boxing=b.getAttribute("data-boxing"); renderOptions(); };
+});
+Array.prototype.forEach.call($("dacronChips").children,function(b){
+  b.onclick=function(){ S.dacron=b.getAttribute("data-dacron"); renderOptions(); };
+});
+$("stapleMargin").oninput=function(){ S.staple=num(this.value,2); };
+$("foamThickness").oninput=function(){ S.foamThickness=num(this.value,0); };
+$("thickness").oninput=function(){ S.thickness=num(this.value,4); };
+$("fabricWidth").oninput=function(){ S.fabricWidth=Math.max(num(this.value,54),1); };
+$("mainMaterial").oninput=function(){ S.mainMaterial=this.value||"Boxing / backing"; };
+$("weltWidth").oninput=function(){ S.weltWidth=this.value; };
+Array.prototype.forEach.call($("shapeTools").children,function(b){
+  b.onclick=function(){ S.shape=b.getAttribute("data-shape"); renderDraw(); };
+});
+$("openCamera").onclick=openCamera;
+$("camExit").onclick=function(){ stopLiveCamera(); goStep(1); };
+$("camBack").onclick=function(){ if(S.camStep>0){S.camStep--; renderCamera();} };
+$("camNext").onclick=camAdvance;
+Array.prototype.forEach.call($("featChips").children,function(b){
+  b.onclick=function(){ S.edges[S.selEdge]=b.getAttribute("data-feat")||""; renderEdges(); };
+});
+$("waterfallRadius").oninput=function(){
+  S.edgeRadius[S.selEdge]=Math.max(num(this.value,0),0);
+  var assigned=edgeList().filter(function(e){return S.edges[e.id];});
+  $("edgeSummary").innerHTML=assigned.map(function(e){
+    return "<b>"+e.label+"</b>: "+FEAT[S.edges[e.id]].label+
+      (S.edges[e.id]==="waterfall"?" R "+fmtIn(num(S.edgeRadius[e.id],0)):"");}).join(" · ");
+};
+Array.prototype.forEach.call($("splitTools").children,function(b){
+  b.onclick=function(){ S.split=b.getAttribute("data-split"); renderPanels(); };
+});
+$("splitPct").oninput=function(){ S.splitPct=parseInt(this.value,10); renderPanels(); };
+Array.prototype.forEach.call($("verdictChips").children,function(b){
+  b.onclick=function(){
+    S.verdict=b.getAttribute("data-verdict");
+    Array.prototype.forEach.call($("verdictChips").children,function(x){
+      x.classList.toggle("on",x===b); });
+  };
+});
+$("navBack").onclick=function(){ if(S.inCamera){ stopLiveCamera(); goStep(1); } else goStep(S.step-1); };
+$("navNext").onclick=function(){
+  if (S.inCamera){
+    camAdvance();
+  } else if (S.step===STEPS.length-1){
+    $("copySummary").scrollIntoView({behavior:"smooth",block:"center"});
+  } else goStep(S.step+1);
+};
+/* jobs */
+$("jobName").oninput=function(){ S.jobName=this.value; updateJobsSummary(); };
+$("saveJob").onclick=saveNamedJob;
+$("newJob").onclick=function(){
+  var b=this;
+  if (b.getAttribute("data-armed")!=="1"){
+    b.setAttribute("data-armed","1");
+    b.textContent="Tap again — start over from the 48″ × 24″ sample (saved jobs stay)";
+    setTimeout(function(){ b.removeAttribute("data-armed");
+      b.textContent="New job (back to the 48″ × 24″ sample)"; },4000);
+    return;
+  }
+  b.removeAttribute("data-armed");
+  b.textContent="New job (back to the 48″ × 24″ sample)";
+  applySnapshot({state:JSON.parse(JSON.stringify(DEFAULT_STATE)),
+    questions:{qFoam:"",qLayout:"",qOther:""}});
+  renderOptions(); renderCut(); goStep(0); saveDraftNow();
+  setJobsStatus("New job started from the 48″ × 24″ sample. Saved jobs are still in the list.");
+  window.scrollTo(0,0);
+};
+/* print / copy / share */
+$("printBtn").onclick=function(){
+  renderCut();
+  var prev=$("printPreview");
+  prev.innerHTML='<div class="note" style="margin-top:0"><b>Printable sheet.</b> '+
+    "Print from your browser or device menu (or Share \u2192 Print) and only this sheet "+
+    "prints \u2014 cut list, materials, board feet, and roll layout.</div>"+
+    buildPrintSheet();
+  prev.classList.remove("hidden");
+  prev.scrollIntoView({behavior:"smooth",block:"start"});
+};
+$("copyCutBtn").onclick=function(){
+  renderCut();
+  copyTextToClipboard(cutListText(),$("cutShareMsg"),
+    "Cut list copied — paste it into a message, note, or email.");
+};
+$("shareCutBtn").onclick=function(){
+  renderCut();
+  var text=cutListText();
+  if (navigator.share){
+    navigator.share({title:(S.jobName?S.jobName+" — ":"")+"Cushion cut list",text:text})
+      .then(function(){},function(){});
+  } else {
+    copyTextToClipboard(text,$("cutShareMsg"),
+      "Sharing isn't available in this view, so the cut list was copied instead — paste it where you need it.");
+  }
+};
+$("copySummary").onclick=function(){
+  var lines=["Box & board cushion calculator — my choices"+(S.jobName?" ("+S.jobName+")":""),""];
+  lines.push("Overall: "+(S.verdict||"(not picked)"));
+  lines.push("Welt strip cut width: "+((isFinite(parseMeasure(S.weltWidth))&&parseMeasure(S.weltWidth)>0)
+    ? fmtIn(parseMeasure(S.weltWidth))+" (typed for this job)" : "TBD — still open, not assumed"));
+  lines.push(""); lines.push("What I tapped through:");
+  summaryLines().forEach(function(l){ lines.push("- "+l); });
+  lines.push("");
+  lines.push("Rules baked in: boxing option is continuous (default) or split at corners "+
+    "(one piece per edge); if there is a zipper that edge is a separate boxing piece and "+
+    "the continuous piece is the 3 other edges plus zipper hem for its length; waterfall "+
+    "edge ends the continuous strip; zipper = edge - 1in each end, hem overlaps 2in at each end "+
+    "(wrap-and-fold has no boxing, so no hem is figured there), "+
+    "zipper size selectable; no seam allowance between zipper boxing and normal boxing, "+
+    "seam allowance on the long edges yes; curved-front bulge past the chord is included in "+
+    "face/bottom/board depth; waterfall radius entered per edge, face follows it to the bottom edge; "+
+    "box cushion = boxing height, board cushion = thickness incl. board; panels from photo "+
+    "auto-dimensioned + verified from an edge; foam board feet both ways (cut to shape + blank sheet); "+
+    "Dacron 36in wide by the yard on the materials list, doesn't change dimensions; "+
+    "grain arrow on a panel = up-the-roll direction, no arrow = direction doesn't matter; layout 1/4in min between parts.");
+  lines.push("1) Foam sizing: "+($("qFoam").value.trim()||"(no answer yet)"));
+  lines.push("2) Dacron figuring & grain arrows: "+($("qLayout").value.trim()||"(no answer yet)"));
+  if ($("qOther").value.trim()) lines.push("Other: "+$("qOther").value.trim());
+  var text=lines.join("\n");
+  function done(){ $("copiedMsg").classList.remove("hidden"); }
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done,function(){ fallback(); });
+  } else fallback();
+  function fallback(){
+    var ta=document.createElement("textarea"); ta.value=text;
+    ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); done(); }catch(e){}
+    document.body.removeChild(ta);
+  }
+};
+DEFAULT_STATE=JSON.parse(JSON.stringify(S));
+enhanceMeasureInputs(document);
+restoreDraft();
+syncInputsFromState();
+renderOptions();
+renderJobs();
+renderCut();
+goStep(S.step||0);
+lastDraftHash=draftHash();
+if (!storageOK())
+  setJobsStatus("Browser storage is unavailable in this view, so jobs and auto-save "+
+    "can't be kept here. Open the page in your browser to save jobs on the device.");
+else if (restoredDraft)
+  setJobsStatus("Picked up where you left off — work auto-saves on this device as you go. "+
+    "Name it and tap Save job to keep it in the list.");
+setInterval(function(){
+  if (!storageOK()) return;
+  if (draftHash()!==lastDraftHash){
+    saveDraftNow();
+    setJobsStatus("Auto-saved on this device · "+new Date().toLocaleTimeString()+
+      ". Named jobs stay in the Jobs list until you delete them.");
+  }
+},1500);
+window.addEventListener("beforeunload",saveDraftNow);
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# Android / Gradle
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+.kotlin/
+
+# Signing keys never go in the repo
+*.keystore
+*.jks
+
+# Muse snapshot sync metadata
+*.muse-github-snapshot-sync.json
