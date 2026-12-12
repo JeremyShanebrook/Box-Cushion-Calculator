@@ -2687,9 +2687,9 @@ function renderCamera(){
       "<p>Shoot from above-ish with the whole outline in frame. Straight-on is best — "+
       "a tilted shot still works with the second-edge correction in step 4, but every "+
       "photo number stays an <b>estimate to verify</b>.</p>"+
-      '<label class="btn primary wide" for="camFileCapture" style="display:block;text-align:center">📷 Take a photo</label>'+
+      '<button type="button" class="btn primary wide" id="camTakeBtn">📷 Take a photo</button>'+
       '<input type="file" id="camFileCapture" accept="image/*" capture="environment" class="hidden">'+
-      '<label class="btn wide" for="camFilePick" style="display:block;text-align:center;margin-top:10px">🖼 Pick a photo from the device</label>'+
+      '<button type="button" class="btn wide" id="camPickBtn" style="margin-top:10px">🖼 Pick a photo from the device</button>'+
       '<input type="file" id="camFilePick" accept="image/*" class="hidden">'+
       (liveOK
         ? '<button class="btn wide" id="camLive" style="margin-top:10px">🎥 Use live camera here</button>'+
@@ -2858,6 +2858,12 @@ function renderCamera(){
     var inp=$(id);
     if (inp) inp.onchange=function(){ loadPhotoFile(inp.files&&inp.files[0]); };
   });
+  /* Buttons click the hidden inputs directly: a <label for> tap does not
+     open the file chooser inside the Android app's WebView. */
+  var takeBtn=$("camTakeBtn");
+  if (takeBtn) takeBtn.onclick=function(){ var i=$("camFileCapture"); if (i) i.click(); };
+  var pickBtn=$("camPickBtn");
+  if (pickBtn) pickBtn.onclick=function(){ var i=$("camFilePick"); if (i) i.click(); };
   var live=$("camLive");
   if (live) live.onclick=function(){
     camMsg="";
