@@ -12,6 +12,9 @@ Features:
 - Camera flow: photograph the cushion or board, select a known edge and
   enter its dimension to scale the outline and estimate radius parts
   (optional second known edge + known angle for camera-angle compensation)
+- Multiple cushions per job: cut list, materials tally (yardage, foam board
+  feet, zippers, welt cord, boards), and roll layout combine every cushion,
+  with each panel labelled by the cushion it belongs to
 - Saved jobs and an in-progress draft, kept on the phone
 - Roll layout with 1/4" minimum spacing, foam in board feet
 

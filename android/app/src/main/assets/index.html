@@ -139,7 +139,29 @@
     background:var(--chip);color:var(--ink);border-radius:10px;font-size:1.08rem;font-weight:700;cursor:pointer}
   .fracpad button:active{background:var(--navy);color:#fff}
   input.measure{font-variant-numeric:tabular-nums}
-  /* jobs */
+  /* cushions in this job */
+$("addCushion").onclick=function(){ addCushion(false); };
+$("dupCushion").onclick=function(){ addCushion(true); };
+$("delCushion").onclick=function(){
+  var b=this;
+  if (b.getAttribute("data-armed")!=="1"){
+    b.setAttribute("data-armed","1");
+    b.textContent="Tap again to remove "+cushionLabel(S.activeCushion,S);
+    setTimeout(function(){ b.removeAttribute("data-armed");
+      b.textContent="Remove this one"; },4000);
+    return;
+  }
+  b.removeAttribute("data-armed"); b.textContent="Remove this one";
+  deleteCushion();
+};
+$("cushionName").oninput=function(){
+  S.cushionName=this.value;
+  storeActiveCushion();
+  var chip=$("cushionChips").querySelector('[data-cushion="'+S.activeCushion+'"]');
+  if (chip) chip.textContent=cushionLabel(S.activeCushion,S)+" · "+
+    fmtIn(S.dims.w)+" × "+fmtIn(S.dims.d);
+};
+/* jobs */
   #jobsDetails>summary{min-height:48px;cursor:pointer;font-size:1.2rem;font-weight:700;
     display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
   #jobsDetails>summary span{color:var(--muted);font-size:.95rem;font-weight:600}
@@ -213,6 +235,26 @@
   </div>
 
   <nav class="stepper" id="stepper" aria-label="Steps"></nav>
+
+  <div class="card" id="cushionCard">
+    <h3 style="margin-top:0">Cushions in this job</h3>
+    <p style="color:var(--muted);margin:.2rem 0 .6rem">Add every cushion in the job — the cut list,
+    materials tally, and roll layout figure them <b>all together</b>, and every panel is
+    labelled with the cushion it belongs to. Tap a cushion to work on it; each one keeps
+    its own options, shape, edges, and panels.</p>
+    <div class="chips" id="cushionChips"></div>
+    <div class="row">
+      <div style="flex:2 1 200px"><label class="f">This cushion's name</label>
+        <input type="text" id="cushionName" placeholder="e.g. Seat, Backrest, Left bolster" autocomplete="off" aria-label="Cushion name"></div>
+      <div style="flex:1 1 130px"><label class="f">&nbsp;</label>
+        <button class="btn primary wide" id="addCushion">＋ Add cushion</button></div>
+      <div style="flex:1 1 130px"><label class="f">&nbsp;</label>
+        <button class="btn wide" id="dupCushion">Duplicate this one</button></div>
+      <div style="flex:1 1 130px"><label class="f">&nbsp;</label>
+        <button class="btn wide" id="delCushion">Remove this one</button></div>
+    </div>
+    <p style="color:var(--muted);margin:.5rem 0 0" id="cushionStatus"></p>
+  </div>
 
   <!-- ============ STEP 1 OPTIONS ============ -->
   <section class="step" id="step-options">
@@ -602,6 +644,11 @@ var S = {
          useSecond: false, corrected: false, panelVerify: "", panelVerified: false,
          photoName: "" },
   photoPanels: null,
+  photoLoaded: null,
+  /* Multi-cushion job: cushions[] holds a snapshot per cushion (options,
+     shape, dims, edges, panels, camera trace); the top-level fields above
+     are the cushion being edited. Cut list / tally / layout combine all. */
+  cushions: [], activeCushion: 0, cushionName: "Cushion 1",
   verdict: ""
 };
 var STEPS = [
@@ -1275,7 +1322,7 @@ function layoutMaterial(pieces, rollW){
     var orientations=grain
       ? [{w:turnedFixed?pc.d:pc.w, h:turnedFixed?pc.w:pc.d, turned:turnedFixed}]
       : [{w:pc.w,h:pc.d,turned:false},{w:pc.d,h:pc.w,turned:true}];
-    return {label:pc.panel,origW:pc.w,origD:pc.d,grain:grain,orientations:orientations};
+    return {label:pc.shortPanel||pc.panel,origW:pc.w,origD:pc.d,grain:grain,orientations:orientations};
   });
   function fits(it){
     return it.orientations.filter(function(o){return o.w<=rollW+0.001;});
@@ -1456,9 +1503,14 @@ function layoutSvg(material, lay, rollW){
   lay.placed.forEach(function(pc,i){
     out+='<rect x="'+pc.x+'" y="'+pc.y+'" width="'+pc.w+'" height="'+pc.h+
       '" fill="'+fills[i%fills.length]+'" stroke="var(--navy)" stroke-width="'+(fs/9)+'"/>';
-    var name=pc.label.replace(/^Boxing \u2014 /,"Boxing ");
+    /* keep the cushion prefix ("Seat · Face panel 1") on every piece */
+    var name=pc.label, prefix="";
+    var dot=name.indexOf(" · ");
+    if (dot>0){ prefix=name.slice(0,dot+3); name=name.slice(dot+3); }
+    name=name.replace(/^Boxing \u2014 /,"Boxing ");
     if (/\(zipper/.test(name)) name=name.replace(/ edge \(zipper.*$/," (zipper)");
     else name=name.replace(/ \([^)]*\)$/,"").replace(/ edge$/,"");
+    name=prefix+name;
     var lines=[name, fmtIn(pc.origW)+" \u00d7 "+fmtIn(pc.origD)+
       (pc.grain?" \u00b7 \u2191 grain":(pc.turned?" (turned)":""))];
     if (pc.h>fs*2.6 && pc.w>fs*5){
@@ -1491,97 +1543,121 @@ function layoutSvg(material, lay, rollW){
   return out;
 }
 function renderCut(){
-  var res=cutRows(), rows=res.rows;
-  $("cutIntro").innerHTML="<b>"+backingName()+"</b> · "+shapeName()+" · final size "+
-    fmtIn(S.dims.w)+" × "+fmtIn(S.dims.d)+
-    (S.shape==="curve"?" to the curve chord, "+fmtIn(footprintDepth())+
-      " deep including the "+fmtIn(sagitta())+" curve bulge":"")+
-    " · "+heightLabel()+" "+fmtIn(S.thickness)+
-    " · seam allowance "+fmtIn(S.seam)+
-    " added to every sewn edge.";
+  var job=jobCutData(), rows=job.rows, per=job.per;
+  var multi=per.length>1;
+  $("cutIntro").innerHTML=multi
+    ? "<b>"+per.length+" cushions in this job</b> — every panel below is labelled with "+
+      "the cushion it belongs to, and materials + roll layout tally them all together.<br>"+
+      per.map(function(c){
+        return "<b>"+esc(c.label)+"</b>: "+esc(c.backing)+" · "+esc(c.shape)+" · final "+
+          fmtIn(c.dims.w)+" × "+fmtIn(c.dims.d)+" · "+fmtIn(c.thickness)+
+          " thick/boxing · seam "+fmtIn(c.seam);
+      }).join("<br>")
+    : "<b>"+backingName()+"</b> · "+shapeName()+" · final size "+
+      fmtIn(S.dims.w)+" × "+fmtIn(S.dims.d)+
+      (S.shape==="curve"?" to the curve chord, "+fmtIn(footprintDepth())+
+        " deep including the "+fmtIn(sagitta())+" curve bulge":"")+
+      " · "+heightLabel()+" "+fmtIn(S.thickness)+
+      " · seam allowance "+fmtIn(S.seam)+
+      " added to every sewn edge.";
   var html='<table class="cut"><thead><tr><th>Panel</th><th>Material</th><th>Cut size</th><th>Grain arrow</th><th>How it was figured</th></tr></thead><tbody>';
+  var lastCushion=null;
   rows.forEach(function(r){
+    if (multi&&r.cushion!==lastCushion){
+      lastCushion=r.cushion;
+      html+='<tr><td colspan="5" style="background:var(--chip)"><b>'+esc(r.cushion)+"</b></td></tr>";
+    }
     var size=r.sizeText?esc(r.sizeText):
       (r.w==null?"<span class='tbd'>TBD</span>":
       fmtIn(r.w)+(r.d!=null?" × "+fmtIn(r.d):" long"));
     html+="<tr><td><b>"+esc(r.panel)+"</b></td><td>"+esc(r.material)+"</td>"+
-      "<td class='big'>"+size+"</td><td>"+(r.fabric?esc(grainLabel(r.grain||"",r.grainCtx)):"\u2014")+
+      "<td class='big'>"+size+(r.qty>1?" × "+r.qty:"")+"</td><td>"+
+      (r.fabric?esc(grainLabel(r.grain||"",r.grainCtx)):"—")+
       "</td><td class='formula'>"+esc(r.formula)+"</td></tr>";
   });
   html+="</tbody></table>";
   $("cutTable").innerHTML=html;
-  $("cutFlags").innerHTML=res.flags.map(function(f){
+  $("cutFlags").innerHTML=job.flags.map(function(f){
     return '<div class="warn">'+esc(f)+"</div>"; }).join("");
-  /* foam to order both ways (board feet) + board output */
-  var blank=blankSheetDims(), dacronNote=S.dacron==="yes"
-    ?" \u00b7 Dacron on the materials list (36\u2033/yd, doesn't change dimensions)":" \u00b7 no Dacron";
+  /* foam totals across every cushion, both ways + boards + Dacron */
+  var foamCutTotal=per.reduce(function(a,c){return a+c.foamCut;},0);
+  var foamBlankTotal=per.reduce(function(a,c){return a+c.foamBlank;},0);
+  var layouts=materialLayouts(rows);
+  var dacronLay=layouts.filter(function(ml){return ml.material==="Dacron";})[0];
+  var anyDacron=per.some(function(c){return c.dacron==="yes";});
+  function perLines(fn){
+    return multi?"<br>"+per.map(function(c){
+      return esc(c.short)+": "+fn(c); }).join("<br>"):"";
+  }
   $("foamBoard").innerHTML='<div class="yard">'+
-    '<div class="y"><div>Foam \u2014 cut to shape</div>'+
-    '<div class="amt">'+foamCutBoardFeet().toFixed(2)+' board ft</div>'+
-    '<div style="color:var(--muted)">order it cut to the '+shapeName().toLowerCase()+" shape \u00b7 "+
-    fmtIn(S.foamThickness)+" thick"+dacronNote+" \u00b7 "+fmtIn(S.foamThickness)+
-    " \u00d7 actual shape area ("+shapeAreaLabel()+") \u00f7 144"+
-    (S.shape==="rect"?" \u00b7 same as the blank sheet":"")+"</div></div>"+
-    '<div class="y"><div>Foam \u2014 blank sheet</div>'+
-    '<div class="amt">'+foamBlankBoardFeet().toFixed(2)+' board ft</div>'+
-    '<div style="color:var(--muted)">order a '+fmtIn(blank.w)+" \u00d7 "+fmtIn(blank.d)+
-    " rectangle block \u00d7 "+fmtIn(S.foamThickness)+" thick and cut it yourselves"+dacronNote+
-    " \u00b7 "+fmtIn(S.foamThickness)+" \u00d7 "+fmtIn(blank.w)+" \u00d7 "+fmtIn(blank.d)+
-    " \u00f7 144"+
-    (S.shape==="curve"?" \u00b7 depth includes the curve bulge":"")+
-    (S.shape==="rect"?" \u00b7 same as cut to shape":"")+"</div></div>"+
-    (S.dacron==="yes"
-      ? '<div class="y"><div>Dacron</div><div class="amt">'+fmtYd(dacronYards())+' yd</div>'+
-        '<div style="color:var(--muted)">of 36\u2033-wide Dacron \u00b7 wrap piece '+
-        fmtIn(dacronPieces()[0].w)+" \u00d7 "+fmtIn(dacronPieces()[0].d)+
-        (dacronPieces().length>1?" \u00d7 "+dacronPieces().length+" pieced strips":"")+
-        " \u00b7 materials-list item only \u2014 doesn't change any dimensions</div></div>"
+    '<div class="y"><div>Foam — cut to shape'+(multi?" (all cushions)":"")+'</div>'+
+    '<div class="amt">'+foamCutTotal.toFixed(2)+' board ft</div>'+
+    '<div style="color:var(--muted)">order it cut to shape · thickness × actual shape area ÷ 144'+
+    perLines(function(c){ return c.foamCut.toFixed(2)+" board ft ("+fmtIn(c.foamThickness)+" thick)"; })+
+    "</div></div>"+
+    '<div class="y"><div>Foam — blank sheet'+(multi?" (all cushions)":"")+'</div>'+
+    '<div class="amt">'+foamBlankTotal.toFixed(2)+' board ft</div>'+
+    '<div style="color:var(--muted)">rectangle blocks you cut yourselves · thickness × block ÷ 144'+
+    perLines(function(c){ return c.foamBlank.toFixed(2)+" board ft ("+
+      fmtIn(c.blank.w)+" × "+fmtIn(c.blank.d)+" block × "+fmtIn(c.foamThickness)+" thick)"; })+
+    "</div></div>"+
+    (anyDacron&&dacronLay
+      ? '<div class="y"><div>Dacron'+(multi?" (all cushions)":"")+'</div><div class="amt">'+
+        fmtYd(dacronLay.yards)+' yd</div>'+
+        '<div style="color:var(--muted)">of 36″-wide Dacron · every cushion\'s wrap piece '+
+        'patterns together on the 36″ roll below · materials-list item only — '+
+        "doesn't change any dimensions</div></div>"
       : '<div class="y"><div>Dacron</div><div class="amt">None</div>'+
         '<div style="color:var(--muted)">no Dacron on this job</div></div>')+
-    (isBoard()
-      ? '<div class="y"><div>Board</div><div class="amt">'+fmtIn(S.dims.w)+" \u00d7 "+fmtIn(footprintDepth())+"</div>"+
-        '<div style="color:var(--muted)">cut dimension'+
-        (S.shape==="curve"?" \u00b7 depth includes the curve bulge":"")+
-        ' \u00b7 total thickness incl. board '+
-        fmtIn(S.thickness)+"</div></div>"
+    (per.some(function(c){return c.board;})
+      ? '<div class="y"><div>Board'+(multi?"s":"")+'</div><div class="amt">'+
+        per.filter(function(c){return c.board;}).map(function(c){
+          return (multi?esc(c.short)+" ":"")+fmtIn(c.board.w)+" × "+fmtIn(c.board.d);
+        }).join("<br>")+'</div>'+
+        '<div style="color:var(--muted)">cut dimension per board cushion</div></div>'
       : '<div class="y"><div>Board</div><div class="amt">None</div>'+
-        '<div style="color:var(--muted)">box cushion \u2014 material-backed</div></div>')+
+        '<div style="color:var(--muted)">box cushion — material-backed</div></div>')+
     "</div>";
-  /* layout + yardage per material, from the layout length */
-  var byMat={}, order=[];
-  rows.forEach(function(r){
-    if(!r.fabric||r.w==null||r.d==null) return;
-    if(!byMat[r.material]){ byMat[r.material]=[]; order.push(r.material); }
-    for(var q=0;q<(r.qty||1);q++) byMat[r.material].push(r);
-  });
-  var layouts={};
-  $("layout").innerHTML=order.map(function(m){
-    var rollW=byMat[m][0].rollWidth||S.fabricWidth;
-    var lay=layoutMaterial(byMat[m],rollW); layouts[m]=lay;
-    var yards=lay.length/36, rounded=Math.ceil(yards*4)/4;
-    return '<div class="layout"><b>'+esc(m)+"</b> \u00b7 roll "+fmtIn(rollW)+
-      " wide \u00b7 layout length "+fmtIn(lay.length)+" ("+yards.toFixed(2)+" yd) \u2192 <b>"+
-      fmtYd(rounded)+" yd</b>"+
-      (lay.unfittable.length?' \u00b7 <b>'+lay.unfittable.map(function(u){
-        return esc(u.label)+" "+fmtIn(u.origW)+" \u00d7 "+fmtIn(u.origD)+
+  /* combined layout + yardage per material: all cushions together */
+  $("layout").innerHTML=layouts.map(function(ml){
+    var lay=ml.lay, yards=lay.length/36;
+    return '<div class="layout"><b>'+esc(ml.material)+"</b> · roll "+fmtIn(ml.rollW)+
+      " wide · layout length "+fmtIn(lay.length)+" ("+yards.toFixed(2)+" yd) → <b>"+
+      fmtYd(ml.yards)+" yd</b>"+
+      (multi?" · all cushions' pieces together, each labelled":"")+
+      (lay.unfittable.length?' · <b>'+lay.unfittable.map(function(u){
+        return esc(u.label)+" "+fmtIn(u.origW)+" × "+fmtIn(u.origD)+
           (u.grain?" (grain arrow keeps it from turning)":""); }).join(", ")+
-        " won't fit this roll width \u2014 seam / wider roll"+
+        " won't fit this roll width — seam / wider roll"+
         (lay.unfittable.some(function(u){return u.grain;})?" / remove the arrow":"")+
         " needed</b>":"")+
-      '<div class="roll">'+layoutSvg(m,lay,rollW)+"</div></div>";
+      '<div class="roll">'+layoutSvg(ml.material,lay,ml.rollW)+"</div></div>";
   }).join("");
-  $("yardage").innerHTML=order.map(function(m){
-    var lay=layouts[m], yards=lay.length/36, rounded=Math.ceil(yards*4)/4;
-    var rollW=byMat[m][0].rollWidth||S.fabricWidth;
-    return '<div class="y"><div>'+esc(m)+'</div><div class="amt">'+fmtYd(rounded)+
-      ' yd</div><div style="color:var(--muted)">of '+fmtIn(rollW)+' roll \u00b7 layout '+
-      fmtIn(lay.length)+" long, \u00bc\u2033 min. between parts"+
-      (lay.unfittable.length?' \u00b7 <b>plus piece(s) that don\'t fit the roll</b>':'')+
+  /* materials tally: fabric yardage + zipper/welt-cord totals */
+  var tally=layouts.map(function(ml){
+    return '<div class="y"><div>'+esc(ml.material)+'</div><div class="amt">'+fmtYd(ml.yards)+
+      ' yd</div><div style="color:var(--muted)">of '+fmtIn(ml.rollW)+' roll · layout '+
+      fmtIn(ml.lay.length)+" long, ¼″ min. between parts"+
+      (multi?" · all cushions together":"")+
+      (ml.lay.unfittable.length?' · <b>plus piece(s) that don\'t fit the roll</b>':'')+
       '</div></div>';
-  }).join("");
+  });
+  var zipRows=rows.filter(function(r){return /Zipper/.test(r.panel)&&r.w!=null;});
+  if (zipRows.length)
+    tally.push('<div class="y"><div>Zippers</div><div class="amt">'+zipRows.length+
+      '</div><div style="color:var(--muted)">'+zipRows.map(function(r){
+        return esc(r.cushion||"")+": "+esc(r.material)+" "+fmtIn(r.w);
+      }).join("<br>")+"</div></div>");
+  var cordRows=rows.filter(function(r){return /Welt cord/.test(r.panel)&&r.w!=null;});
+  if (cordRows.length)
+    tally.push('<div class="y"><div>Welt cord</div><div class="amt">'+
+      fmtIn(cordRows.reduce(function(a,r){return a+r.w;},0))+' total</div>'+
+      '<div style="color:var(--muted)">'+cordRows.map(function(r){
+        return esc(r.cushion||"")+": "+fmtIn(r.w);
+      }).join("<br>")+" · plus joining / tail allowance TBD</div></div>");
+  $("yardage").innerHTML=tally.join("");
   updatePrintSheet();
 }
-
 
 /* ---------- jobs: save / recall on this device (browser local storage) ---------- */
 var LS_JOBS="boxCushionJobs.v1", LS_DRAFT="boxCushionDraft.v1";
@@ -1591,8 +1667,10 @@ function storageOK(){
   catch(e){ return false; }
 }
 function snapshotState(){
+  storeActiveCushion();
   var st=JSON.parse(JSON.stringify(S));
   delete st.camPhotoSrc; /* photo bytes are too big for local storage; the trace is kept */
+  (st.cushions||[]).forEach(function(c){ c.camPhotoSrc=""; });
   st.inCamera=false;
   return { state:st, savedAt:new Date().toISOString(),
     questions:{ qFoam:$("qFoam")?$("qFoam").value:"", qLayout:$("qLayout")?$("qLayout").value:"",
@@ -1615,6 +1693,9 @@ function applySnapshot(snap){
   Object.keys(S).forEach(function(k){ delete S[k]; });
   Object.keys(merged).forEach(function(k){ S[k]=merged[k]; });
   S.camPhotoSrc=""; S.inCamera=false;
+  ensureCushions();
+  /* top-level fields are the active cushion; make sure they match it */
+  if (S.cushions.length>1||snap.state.cushions) applyCushion(S.cushions[S.activeCushion]);
   if (snap.questions){
     if ($("qFoam")) $("qFoam").value=snap.questions.qFoam||"";
     if ($("qLayout")) $("qLayout").value=snap.questions.qLayout||"";
@@ -1635,6 +1716,156 @@ function syncInputsFromState(){
   $("waterfallRadius").value=fmtMeasurePlain(num(S.edgeRadius[S.selEdge],2));
   $("splitPct").value=S.splitPct;
 }
+
+/* ---------- multi-cushion job ---------- */
+function cushionLabel(i,c){
+  var name=(c&&c.cushionName||"").trim();
+  return "Cushion "+(i+1)+(name&&name!=="Cushion "+(i+1)?" ("+name+")":"");
+}
+function cushionShortLabel(i,c){
+  var name=(c&&c.cushionName||"").trim();
+  return name&&name!=="Cushion "+(i+1)?name:"Cushion "+(i+1);
+}
+function cushionSnapshot(){
+  var c=JSON.parse(JSON.stringify(S));
+  delete c.cushions; delete c.activeCushion; delete c.jobName;
+  delete c.step; delete c.inCamera;
+  c.camPhotoSrc=""; /* photo bytes never go in storage */
+  return c;
+}
+function ensureCushions(){
+  if (!Array.isArray(S.cushions)||!S.cushions.length){
+    S.cushions=[cushionSnapshot()]; S.activeCushion=0;
+  }
+  if (!(S.activeCushion>=0&&S.activeCushion<S.cushions.length)) S.activeCushion=0;
+}
+function storeActiveCushion(){
+  ensureCushions();
+  S.cushions[S.activeCushion]=cushionSnapshot();
+}
+function applyCushion(c){
+  var keep={cushions:S.cushions,activeCushion:S.activeCushion,
+    jobName:S.jobName,step:S.step,camPhotoSrc:S.camPhotoSrc};
+  var merged=deepMerge(JSON.parse(JSON.stringify(DEFAULT_STATE)),c||{});
+  Object.keys(S).forEach(function(k){ delete S[k]; });
+  Object.keys(merged).forEach(function(k){ S[k]=merged[k]; });
+  S.cushions=keep.cushions; S.activeCushion=keep.activeCushion;
+  S.jobName=keep.jobName; S.step=keep.step;
+  S.camPhotoSrc=keep.camPhotoSrc||""; S.inCamera=false;
+  syncInputsFromState();
+}
+function refreshAfterCushionChange(){
+  renderCushionBar(); renderOptions(); renderJobs();
+  goStep(S.step||0);
+}
+function switchCushion(i){
+  ensureCushions();
+  if (i===S.activeCushion||i<0||i>=S.cushions.length) return;
+  storeActiveCushion();
+  S.activeCushion=i;
+  S.camPhotoSrc="";
+  applyCushion(S.cushions[i]);
+  refreshAfterCushionChange();
+  saveDraftNow();
+}
+function renderCushionBar(){
+  ensureCushions();
+  var el=$("cushionChips"); if (!el) return;
+  el.innerHTML=S.cushions.map(function(c,i){
+    var d=c.dims||{};
+    return '<button class="chip'+(i===S.activeCushion?" on":"")+'" data-cushion="'+i+'">'+
+      esc(cushionLabel(i,i===S.activeCushion?S:c))+" · "+fmtIn(num(d.w,0))+" × "+fmtIn(num(d.d,0))+"</button>";
+  }).join("");
+  Array.prototype.forEach.call(el.querySelectorAll("[data-cushion]"),function(b){
+    b.onclick=function(){ switchCushion(parseInt(b.getAttribute("data-cushion"),10)); };
+  });
+  var nameEl=$("cushionName");
+  if (nameEl&&document.activeElement!==nameEl) nameEl.value=S.cushionName||"";
+  var del=$("delCushion");
+  if (del) del.disabled=S.cushions.length<2;
+  var st=$("cushionStatus");
+  if (st) st.textContent=S.cushions.length>1
+    ? "Working on "+cushionLabel(S.activeCushion,S)+" of "+S.cushions.length+
+      " — cut list, materials, and roll layout tally all "+S.cushions.length+" together."
+    : "One cushion so far — add more and they tally together on the cut list and roll layout.";
+}
+function addCushion(duplicate){
+  storeActiveCushion();
+  var c;
+  if (duplicate){
+    c=cushionSnapshot();
+  } else {
+    /* New cushion inherits this one's options/materials, fresh shape. */
+    c=deepMerge(JSON.parse(JSON.stringify(DEFAULT_STATE)),{});
+    ["backing","seam","welt","staple","zipperSize","thickness","fabricWidth",
+     "mainMaterial","weltWidth","boxing","foamThickness","dacron","panels"]
+      .forEach(function(k){ c[k]=JSON.parse(JSON.stringify(S[k])); });
+    delete c.cushions; delete c.activeCushion; delete c.jobName;
+    delete c.step; delete c.inCamera; c.camPhotoSrc="";
+  }
+  S.cushions.push(c);
+  S.activeCushion=S.cushions.length-1;
+  S.camPhotoSrc="";
+  applyCushion(c);
+  S.cushionName="Cushion "+(S.activeCushion+1);
+  storeActiveCushion();
+  refreshAfterCushionChange();
+  saveDraftNow();
+  window.scrollTo(0,0);
+}
+function deleteCushion(){
+  ensureCushions();
+  if (S.cushions.length<2) return;
+  S.cushions.splice(S.activeCushion,1);
+  if (S.activeCushion>=S.cushions.length) S.activeCushion=S.cushions.length-1;
+  S.camPhotoSrc="";
+  applyCushion(S.cushions[S.activeCushion]);
+  refreshAfterCushionChange();
+  saveDraftNow();
+}
+/* Run fn() with cushion c loaded into S, then put the active cushion back
+   exactly as it was (including its in-memory photo). */
+function withCushion(c,fn){
+  var saved=cushionSnapshot(), photo=S.camPhotoSrc;
+  applyCushion(c);
+  S.camPhotoSrc="";
+  var out;
+  try{ out=fn(); }
+  finally{
+    applyCushion(saved);
+    S.camPhotoSrc=photo||"";
+  }
+  return out;
+}
+/* Every cushion's cut rows, labelled, plus per-cushion totals data. */
+function jobCutData(){
+  storeActiveCushion();
+  var rows=[], flags=[], per=[];
+  S.cushions.forEach(function(c,i){
+    var label=cushionLabel(i,c), short=cushionShortLabel(i,c);
+    var data=withCushion(c,function(){
+      return { res:cutRows(), summary:summaryLines(),
+        foamCut:foamCutBoardFeet(), foamBlank:foamBlankBoardFeet(),
+        blank:blankSheetDims(), foamThickness:S.foamThickness,
+        dacron:S.dacron, board:isBoard()?{w:S.dims.w,d:footprintDepth()}:null,
+        shape:shapeName(), dims:{w:S.dims.w,d:S.dims.d},
+        backing:backingName(), thickness:S.thickness, seam:S.seam,
+        fabricWidth:S.fabricWidth, welt:S.welt, weltWidth:S.weltWidth };
+    });
+    data.label=label; data.short=short;
+    data.res.rows.forEach(function(r){
+      r.cushion=label;
+      r.shortPanel=short+" · "+r.panel;
+      r.panel=label+" — "+r.panel;
+      if (r.fabric&&r.rollWidth==null) r.rollWidth=c.fabricWidth||54;
+      rows.push(r);
+    });
+    data.res.flags.forEach(function(f){ flags.push(label+": "+f); });
+    per.push(data);
+  });
+  return {rows:rows,flags:flags,per:per};
+}
+
 function setJobsStatus(msg){ $("jobsStatus").textContent=msg; }
 function updateJobsSummary(){
   var el=$("jobsSummary");
@@ -1654,7 +1885,9 @@ function jobMeta(job){
   var st=job.state||{}, d=st.dims||{};
   var shape={rect:"Rectangle",trap:"Trapezoid",tri:"Triangle",curve:"Curved front"}[st.shape]||"";
   var when=job.savedAt?new Date(job.savedAt).toLocaleString():"";
-  return shape+" · "+fmtIn(num(d.w,0))+" × "+fmtIn(num(d.d,0))+(when?" · saved "+when:"");
+  var nc=(st.cushions&&st.cushions.length)||1;
+  return shape+" · "+fmtIn(num(d.w,0))+" × "+fmtIn(num(d.d,0))+
+    (nc>1?" · "+nc+" cushions":"")+(when?" · saved "+when:"");
 }
 function renderJobs(){
   updateJobsSummary();
@@ -1678,7 +1911,7 @@ function renderJobs(){
     b.onclick=function(){
       var job=loadJobs().filter(function(j){return String(j.id)===b.getAttribute("data-load-job");})[0];
       if (job && applySnapshot(job)){
-        renderOptions(); renderCut(); goStep(S.step||0); saveDraftNow();
+        renderCushionBar(); renderOptions(); renderCut(); goStep(S.step||0); saveDraftNow();
         setJobsStatus("Loaded “"+job.name+"”. Changes auto-save on this device; "+
           "tap Save job to update the named job.");
         window.scrollTo(0,0);
@@ -1744,51 +1977,83 @@ function materialLayouts(rows){
   var byMat={}, order=[];
   rows.forEach(function(r){
     if(!r.fabric||r.w==null||r.d==null) return;
-    if(!byMat[r.material]){ byMat[r.material]=[]; order.push(r.material); }
-    for(var q=0;q<(r.qty||1);q++) byMat[r.material].push(r);
+    var rollW=r.rollWidth||S.fabricWidth, key=r.material+"|"+rollW;
+    if(!byMat[key]){ byMat[key]={material:r.material,rollW:rollW,pieces:[]}; order.push(key); }
+    for(var q=0;q<(r.qty||1);q++) byMat[key].pieces.push(r);
   });
-  return order.map(function(m){
-    var rollW=byMat[m][0].rollWidth||S.fabricWidth;
-    var lay=layoutMaterial(byMat[m],rollW);
-    return { material:m, rollW:rollW, lay:lay,
+  return order.map(function(k){
+    var g=byMat[k], lay=layoutMaterial(g.pieces,g.rollW);
+    return { material:g.material, rollW:g.rollW, lay:lay,
       yards:Math.ceil(lay.length/36*4)/4 };
   });
 }
 function cutListText(){
-  var res=cutRows(), lines=[];
+  var job=jobCutData(), lines=[];
   lines.push((S.jobName?S.jobName+" — ":"")+"Box & board cushion cut list");
   lines.push(new Date().toLocaleDateString());
-  lines.push("");
-  summaryLines().forEach(function(l){ lines.push("- "+l); });
-  lines.push(""); lines.push("CUT LIST");
-  res.rows.forEach(function(r){
+  if (job.per.length>1) lines.push(job.per.length+" cushions in this job — "+
+    "materials and roll layout tally them all together.");
+  job.per.forEach(function(c){
+    lines.push(""); lines.push(c.label.toUpperCase());
+    c.summary.forEach(function(l){ lines.push("- "+l); });
+  });
+  lines.push(""); lines.push("CUT LIST (every panel labelled with its cushion)");
+  var lastCushion=null;
+  job.rows.forEach(function(r){
+    if (job.per.length>1&&r.cushion!==lastCushion){
+      lastCushion=r.cushion; lines.push(""); lines.push("— "+r.cushion+" —");
+    }
     var size=r.sizeText?r.sizeText:(r.w==null?"TBD":fmtIn(r.w)+(r.d!=null?" × "+fmtIn(r.d):" long"));
     lines.push("• "+r.panel+" — "+size+" — "+r.material+
       (r.qty>1?" × "+r.qty:"")+
       (r.fabric?" · grain: "+grainLabel(r.grain||"",r.grainCtx):""));
     lines.push("    "+r.formula);
   });
-  if (res.flags.length){
+  if (job.flags.length){
     lines.push(""); lines.push("FLAGS / OPEN ITEMS");
-    res.flags.forEach(function(f){ lines.push("⚠ "+f); });
+    job.flags.forEach(function(f){ lines.push("⚠ "+f); });
   }
-  var blank=blankSheetDims();
-  lines.push(""); lines.push("FOAM TO ORDER (board feet, both ways)");
-  lines.push("• Cut to shape: "+foamCutBoardFeet().toFixed(2)+" board ft ("+
-    fmtIn(S.foamThickness)+" thick × actual shape area ÷ 144)");
-  lines.push("• Blank sheet: "+foamBlankBoardFeet().toFixed(2)+" board ft ("+
-    fmtIn(blank.w)+" × "+fmtIn(blank.d)+" block × "+fmtIn(S.foamThickness)+" thick ÷ 144)");
-  if (S.dacron==="yes")
-    lines.push("• Dacron: "+fmtYd(dacronYards())+" yd of 36″ wide (materials list only — doesn't change dimensions)");
-  if (isBoard())
-    lines.push("• Board: "+fmtIn(S.dims.w)+" × "+fmtIn(footprintDepth()));
-  lines.push(""); lines.push("MATERIALS / YARDAGE (from roll layout, ¼″ min. between parts)");
-  materialLayouts(res.rows).forEach(function(ml){
+  var foamCut=job.per.reduce(function(a,c){return a+c.foamCut;},0);
+  var foamBlank=job.per.reduce(function(a,c){return a+c.foamBlank;},0);
+  lines.push(""); lines.push("FOAM TO ORDER (board feet, both ways"+
+    (job.per.length>1?", all cushions totalled":"")+")");
+  lines.push("• Cut to shape: "+foamCut.toFixed(2)+" board ft");
+  job.per.forEach(function(c){
+    if (job.per.length>1) lines.push("    "+c.label+": "+c.foamCut.toFixed(2)+
+      " board ft ("+fmtIn(c.foamThickness)+" thick)");
+  });
+  lines.push("• Blank sheet: "+foamBlank.toFixed(2)+" board ft");
+  job.per.forEach(function(c){
+    if (job.per.length>1) lines.push("    "+c.label+": "+c.foamBlank.toFixed(2)+
+      " board ft ("+fmtIn(c.blank.w)+" × "+fmtIn(c.blank.d)+" block × "+
+      fmtIn(c.foamThickness)+" thick)");
+  });
+  var layouts=materialLayouts(job.rows);
+  var dacronLay=layouts.filter(function(ml){return ml.material==="Dacron";})[0];
+  if (dacronLay)
+    lines.push("• Dacron: "+fmtYd(dacronLay.yards)+" yd of 36″ wide "+
+      "(all wrap pieces pattern together; materials list only)");
+  job.per.forEach(function(c){
+    if (c.board) lines.push("• Board ("+c.label+"): "+fmtIn(c.board.w)+" × "+fmtIn(c.board.d));
+  });
+  lines.push(""); lines.push("MATERIALS / YARDAGE (combined roll layout, ¼″ min. between parts)");
+  layouts.forEach(function(ml){
     lines.push("• "+ml.material+": "+fmtYd(ml.yards)+" yd of "+fmtIn(ml.rollW)+
       " roll (layout "+fmtIn(ml.lay.length)+" long)"+
       (ml.lay.unfittable.length?" — plus piece(s) that don't fit this roll width":""));
   });
-  if (S.welt==="yes" && !(isFinite(parseMeasure(S.weltWidth))&&parseMeasure(S.weltWidth)>0))
+  var zipRows=job.rows.filter(function(r){return /Zipper/.test(r.panel)&&r.w!=null;});
+  if (zipRows.length){
+    lines.push("• Zippers: "+zipRows.length+" — "+zipRows.map(function(r){
+      return (r.cushion||"")+": "+r.material+" "+fmtIn(r.w); }).join(" · "));
+  }
+  var cordRows=job.rows.filter(function(r){return /Welt cord/.test(r.panel)&&r.w!=null;});
+  if (cordRows.length)
+    lines.push("• Welt cord: "+fmtIn(cordRows.reduce(function(a,r){return a+r.w;},0))+
+      " total ("+cordRows.map(function(r){
+        return (r.cushion||"")+": "+fmtIn(r.w); }).join(" · ")+")");
+  if (job.per.some(function(c){
+      return c.welt==="yes"&&!(isFinite(parseMeasure(c.weltWidth))&&parseMeasure(c.weltWidth)>0); }))
     lines.push("⚠ Welt strip cut width: TBD — your call, not figured above.");
   return lines.join("\n");
 }
@@ -1802,7 +2067,8 @@ function buildPrintSheet(){
     "<h3>Material layout on the roll (¼″ minimum between parts)</h3>"+$("layout").innerHTML+
     "<h3>Materials list — yardage by material</h3>"+
     '<div class="yard">'+$("yardage").innerHTML+"</div>"+
-    (S.welt==="yes" && !(isFinite(parseMeasure(S.weltWidth))&&parseMeasure(S.weltWidth)>0)
+    (jobCutData().per.some(function(c){
+        return c.welt==="yes"&&!(isFinite(parseMeasure(c.weltWidth))&&parseMeasure(c.weltWidth)>0); })
       ? '<div class="warn">Welt strip cut width: <b>TBD — your call</b>, not assumed or figured above.</div>' : "");
 }
 function updatePrintSheet(){ $("printSheet").innerHTML=buildPrintSheet(); }
@@ -1831,7 +2097,11 @@ function renderStepper(){
       '<span class="n">STEP '+(i+1)+'</span>'+s.label+"</button>";
   }).join("")+'<button class="cam '+(S.inCamera?"on":"")+'" id="stepCam"><span class="n">ALTERNATE</span>📷 Camera</button>';
   Array.prototype.forEach.call($("stepper").querySelectorAll("[data-step]"),function(b){
-    b.onclick=function(){ goStep(parseInt(b.getAttribute("data-step"),10)); };
+    b.onclick=function(){
+      var i=parseInt(b.getAttribute("data-step"),10);
+      if (S.inCamera&&STEPS[i].id==="draw"){ leaveCameraToDraw(); return; }
+      goStep(i);
+    };
   });
   $("stepCam").onclick=function(){ openCamera(); };
 }
@@ -1848,6 +2118,7 @@ function goStep(i){
   if (STEPS[S.step].id==="panels") renderPanels();
   if (STEPS[S.step].id==="cut") renderCut();
   if (STEPS[S.step].id==="review") renderReview();
+  renderCushionBar();
   renderStepper();
   window.scrollTo(0,0);
 }
@@ -1925,6 +2196,17 @@ function renderDraw(){
     $("shapeNote").innerHTML="Curved front bulges "+fmtIn(sagitta())+" past the chord, so the footprint is "+
       fmtIn(footprintDepth())+" deep — face, bottom, and board depth all include the bulge. Curved edge is "+
       fmtIn(edgeList()[2].length)+" long. Boxing follows the curve length.";
+  }
+  if (S.photoLoaded){
+    var pl=S.photoLoaded;
+    $("shapeNote").innerHTML="<b>Loaded from photo</b> for "+esc(pl.cushion||"this cushion")+
+      ": "+esc({rect:"Rectangle",trap:"Trapezoid",tri:"Triangle",curve:"Curved front"}[pl.shape]||pl.shape)+
+      " "+fmtIn(pl.w)+" × "+fmtIn(pl.d)+
+      (pl.shape==="trap"?" · back "+fmtIn(pl.back):"")+
+      (pl.shape==="tri"?" · apex "+fmtIn(pl.apex)+" from left":"")+
+      (pl.shape==="curve"?" · radius "+fmtIn(pl.radius):"")+
+      " — photo estimates, verify each with a tape and adjust below.<br>"+
+      $("shapeNote").innerHTML;
   }
   $("dimFields").innerHTML=f;
   enhanceMeasureInputs($("dimFields"));
@@ -2216,8 +2498,11 @@ function summaryLines(){
   return lines;
 }
 function renderReview(){
-  $("reviewSummary").innerHTML=summaryLines().map(function(l){
-    return "<li>"+esc(l)+"</li>"; }).join("");
+  var job=jobCutData();
+  $("reviewSummary").innerHTML=job.per.map(function(c){
+    return (job.per.length>1?"<li><b>"+esc(c.label)+"</b></li>":"")+
+      c.summary.map(function(l){ return "<li>"+esc(l)+"</li>"; }).join("");
+  }).join("");
 }
 
 /* ---------- camera flow: real photo, tap-trace, known-edge scale ----------
@@ -2775,8 +3060,12 @@ function renderCamera(){
     var der=camDerivedShape();
     p+="<h3 style='margin-top:0'>Confirm the starting shape</h3>";
     if (!der){
-      p+='<div class="warn">Not enough to load yet: trace at least 3 corners and set a '+
-        "known edge with its real dimension (steps 2–3).</div>";
+      p+='<div class="warn">Not enough to load yet: '+
+        (S.cam.points.length<3
+          ? "trace at least 3 corners on the photo (step 2)."
+          : "pick a known edge and enter its real dimension (step 3) — that sets the scale.")+
+        '</div><button class="btn primary wide" id="camFix" style="margin-top:10px">'+
+        (S.cam.points.length<3?"Go to trace step →":"Go to known-edge step →")+"</button>";
     } else {
       var shapeLabel={rect:"Rectangle",trap:"Trapezoid",tri:"Triangle",curve:"Curved front"}[der.shape];
       p+="<p><b>"+shapeLabel+"</b> · ≈ "+fmtIn(der.w)+" wide × "+fmtIn(der.d)+" deep"+
@@ -2825,12 +3114,14 @@ function renderCamera(){
     var el=$("camEstimates"); if (el) el.innerHTML=camEstimatesHtml();
     updateCamOverlay();
   }
-  var kl=$("camKnownLen");
-  if (kl) kl.oninput=function(){ S.cam.knownLen=kl.value; refreshEstimates(); };
-  var sl=$("camSecondLen");
-  if (sl) sl.oninput=function(){ S.cam.secondLen=sl.value; refreshEstimates(); };
-  var an=$("camAngle");
-  if (an) an.oninput=function(){ S.cam.angle=an.value; refreshEstimates(); };
+  function bindCamInput(el,set){
+    if (!el) return;
+    var h=function(){ set(el.value); refreshEstimates(); };
+    el.oninput=h; el.onchange=h; el.onblur=h;
+  }
+  bindCamInput($("camKnownLen"),function(v){ S.cam.knownLen=v; });
+  bindCamInput($("camSecondLen"),function(v){ S.cam.secondLen=v; });
+  bindCamInput($("camAngle"),function(v){ S.cam.angle=v; });
   var undo=$("camUndo");
   if (undo) undo.onclick=function(){ S.cam.points.pop(); ensureCamSelections(); renderCamera(); };
   var clear=$("camClear");
@@ -2843,7 +3134,8 @@ function renderCamera(){
   var skip2=$("camSkipSecond");
   if (skip2) skip2.onclick=function(){ S.cam.useSecond=false; renderCamera(); };
   var pv=$("camPanelVerify");
-  if (pv) pv.oninput=function(){ S.cam.panelVerify=pv.value; S.cam.panelVerified=false; };
+  if (pv){ var pvh=function(){ S.cam.panelVerify=pv.value; S.cam.panelVerified=false; };
+    pv.oninput=pvh; pv.onchange=pvh; pv.onblur=pvh; }
   var vb=$("camVerifyPanel");
   if (vb) vb.onclick=function(){
     var est2=camEstimates(), v=num(S.cam.panelVerify,NaN);
@@ -2853,6 +3145,8 @@ function renderCamera(){
     renderCamera();
   };
   var use=$("camUse"); if (use) use.onclick=useCamShape;
+  var fix=$("camFix");
+  if (fix) fix.onclick=function(){ S.camStep=S.cam.points.length<3?1:2; renderCamera(); };
   var sample=$("camSample"); if (sample) sample.onclick=makeSamplePhoto;
   ["camFileCapture","camFilePick"].forEach(function(id){
     var inp=$(id);
@@ -2940,8 +3234,20 @@ function useCamShape(){
   } else {
     S.split="single"; S.photoPanels=null;
   }
+  S.photoLoaded={shape:der.shape,w:S.dims.w,d:S.dims.d,back:S.dims.back,
+    apex:S.dims.apex,radius:S.dims.radius,split:S.split,splitPct:S.splitPct,
+    cushion:cushionLabel(S.activeCushion,S)};
   stopLiveCamera();
+  storeActiveCushion();
   goStep(1);
+  saveDraftNow();
+}
+/* Leaving the camera for Draw loads the traced shape first when there is
+   one — going back / tapping Draw must not silently drop the trace and
+   leave the default sample shape sitting there. */
+function leaveCameraToDraw(){
+  if (camDerivedShape()){ useCamShape(); return; }
+  stopLiveCamera(); goStep(1);
 }
 function openCamera(){
   S.inCamera=true;
@@ -2974,10 +3280,10 @@ $("fabricWidth").oninput=function(){ S.fabricWidth=Math.max(num(this.value,54),1
 $("mainMaterial").oninput=function(){ S.mainMaterial=this.value||"Boxing / backing"; };
 $("weltWidth").oninput=function(){ S.weltWidth=this.value; };
 Array.prototype.forEach.call($("shapeTools").children,function(b){
-  b.onclick=function(){ S.shape=b.getAttribute("data-shape"); renderDraw(); };
+  b.onclick=function(){ S.shape=b.getAttribute("data-shape"); S.photoLoaded=null; renderDraw(); };
 });
 $("openCamera").onclick=openCamera;
-$("camExit").onclick=function(){ stopLiveCamera(); goStep(1); };
+$("camExit").onclick=leaveCameraToDraw;
 $("camBack").onclick=function(){ if(S.camStep>0){S.camStep--; renderCamera();} };
 $("camNext").onclick=camAdvance;
 Array.prototype.forEach.call($("featChips").children,function(b){
@@ -3001,7 +3307,7 @@ Array.prototype.forEach.call($("verdictChips").children,function(b){
       x.classList.toggle("on",x===b); });
   };
 });
-$("navBack").onclick=function(){ if(S.inCamera){ stopLiveCamera(); goStep(1); } else goStep(S.step-1); };
+$("navBack").onclick=function(){ if(S.inCamera){ leaveCameraToDraw(); } else goStep(S.step-1); };
 $("navNext").onclick=function(){
   if (S.inCamera){
     camAdvance();
@@ -3025,7 +3331,7 @@ $("newJob").onclick=function(){
   b.textContent="New job (back to the 48″ × 24″ sample)";
   applySnapshot({state:JSON.parse(JSON.stringify(DEFAULT_STATE)),
     questions:{qFoam:"",qLayout:"",qOther:""}});
-  renderOptions(); renderCut(); goStep(0); saveDraftNow();
+  renderCushionBar(); renderOptions(); renderCut(); goStep(0); saveDraftNow();
   setJobsStatus("New job started from the 48″ × 24″ sample. Saved jobs are still in the list.");
   window.scrollTo(0,0);
 };
@@ -3062,7 +3368,10 @@ $("copySummary").onclick=function(){
   lines.push("Welt strip cut width: "+((isFinite(parseMeasure(S.weltWidth))&&parseMeasure(S.weltWidth)>0)
     ? fmtIn(parseMeasure(S.weltWidth))+" (typed for this job)" : "TBD — still open, not assumed"));
   lines.push(""); lines.push("What I tapped through:");
-  summaryLines().forEach(function(l){ lines.push("- "+l); });
+  jobCutData().per.forEach(function(c){
+    lines.push(c.label+":");
+    c.summary.forEach(function(l){ lines.push("- "+l); });
+  });
   lines.push("");
   lines.push("Rules baked in: boxing option is continuous (default) or split at corners "+
     "(one piece per edge); if there is a zipper that edge is a separate boxing piece and "+
@@ -3096,6 +3405,8 @@ DEFAULT_STATE=JSON.parse(JSON.stringify(S));
 enhanceMeasureInputs(document);
 restoreDraft();
 syncInputsFromState();
+ensureCushions();
+renderCushionBar();
 renderOptions();
 renderJobs();
 renderCut();
