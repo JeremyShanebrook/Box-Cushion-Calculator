@@ -616,7 +616,7 @@ var S = {
   thickness: 4, fabricWidth: 54,
   mainMaterial: "Boxing / backing", weltWidth: "",
   shape: "rect",
-  dims: { w: 48, d: 24, back: 36, apex: 24, radius: 60, slopeRadius: 0, slopeSide: "right" },
+  dims: { w: 48, d: 24, back: 36, apex: 24, radius: 60, slopeRadius: 0, slopeSide: "right", slopeDir: 1 },
   edges: { front: "welt", back: "zipper", left: "", right: "" },
   edgeRadius: { front: 2, back: 2, left: 2, right: 2 },
   /* Boxing option: "continuous" (default - one piece around the other
@@ -752,8 +752,8 @@ function shapeArea(){
     var area=w*d/2, ss=slopeSagitta();
     if (ss>0){
       var R=Math.max(S.dims.slopeRadius,slopeChord()/2+0.01);
-      area+=R*R*Math.acos(Math.min(Math.max((R-ss)/R,-1),1))-
-        (R-ss)*Math.sqrt(Math.max(2*R*ss-ss*ss,0));
+      area+=(S.dims.slopeDir<0?-1:1)*(R*R*Math.acos(Math.min(Math.max((R-ss)/R,-1),1))-
+        (R-ss)*Math.sqrt(Math.max(2*R*ss-ss*ss,0)));
     }
     return area;
   }
@@ -769,7 +769,7 @@ function shapeAreaLabel(){
   var w=S.dims.w, d=S.dims.d;
   if (S.shape==="trap") return "("+fmtIn(w)+" + "+fmtIn(S.dims.back)+") \u00f7 2 \u00d7 "+fmtIn(d);
   if (S.shape==="tri") return fmtIn(w)+" \u00d7 "+fmtIn(d)+" \u00f7 2"+
-    (slopeSagitta()>0?" + curved slope bulge "+fmtIn(slopeSagitta())+" deep (R "+
+    (slopeSagitta()>0?" "+(S.dims.slopeDir<0?"\u2212":"+")+" curved slope bulge "+fmtIn(slopeSagitta())+" deep (R "+
       fmtIn(S.dims.slopeRadius)+")":"");
   if (S.shape==="curve") return fmtIn(w)+" \u00d7 "+fmtIn(d)+" + curve bulge "+fmtIn(sagitta())+" deep";
   return fmtIn(w)+" \u00d7 "+fmtIn(d);
@@ -873,8 +873,9 @@ function slopeCurveControl(a,b){
   var mx=(a[0]+b[0])/2, my=(a[1]+b[1])/2;
   var vx=b[0]-a[0], vy=b[1]-a[1], m=Math.hypot(vx,vy)||1;
   var nx=-vy/m, ny=vx/m;
-  if ((mx+nx-cen[0])*(mx-cen[0])+(my+ny-cen[1])*(my-cen[1])<0){ nx=-nx; ny=-ny; }
-  var sag=slopeSagitta();
+  /* outward = away from the triangle centroid */
+  if (nx*(mx-cen[0])+ny*(my-cen[1])<0){ nx=-nx; ny=-ny; }
+  var sag=slopeSagitta()*(S.dims.slopeDir<0?-1:1);
   return [mx+nx*2*sag,my+ny*2*sag];
 }
 function quadPts(a,c,b,n){
@@ -2402,10 +2403,15 @@ function renderDraw(){
         return '<button type="button" data-slope-side="'+side+'"'+
           (S.dims.slopeSide===side?' class="on" aria-pressed="true"':' aria-pressed="false"')+
           ">"+(side==="left"?"Left slope curves":"Right slope curves")+"</button>";
+      }).join("")+
+      [[1,"Bulges outward"],[-1,"Caves inward"]].map(function(o){
+        return '<button type="button" data-slope-dir="'+o[0]+'"'+
+          ((S.dims.slopeDir<0?-1:1)===o[0]?' class="on" aria-pressed="true"':' aria-pressed="false"')+
+          ">"+o[1]+"</button>";
       }).join("")+"</div>";
     $("shapeNote").innerHTML="<b>Angle tool:</b> "+cornerAngles()+"."+
       (slopeSagitta()>0?" Curved "+S.dims.slopeSide+" slope: R "+fmtIn(S.dims.slopeRadius)+
-        ", bulges "+fmtIn(slopeSagitta())+" out, arc "+fmtIn(edgeList()[S.dims.slopeSide==="left"?2:0].length)+
+        ", bulges "+fmtIn(slopeSagitta())+(S.dims.slopeDir<0?" inward":" outward")+", arc "+fmtIn(edgeList()[S.dims.slopeSide==="left"?2:0].length)+
         " long — drawing, cut list, and roll layout carry the curve.":"");
   } else {
     f=dimField("dimW","Final width (in)",S.dims.w)+
@@ -2441,6 +2447,9 @@ function renderDraw(){
   Array.prototype.forEach.call(document.querySelectorAll("[data-slope-side]"),function(b){
     b.onclick=function(){ S.dims.slopeSide=b.getAttribute("data-slope-side"); renderDraw(); };
   });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-slope-dir]"),function(b){
+    b.onclick=function(){ S.dims.slopeDir=parseInt(b.getAttribute("data-slope-dir"),10); renderDraw(); };
+  });
   bind("dimAngle",function(v){
     if(v<=5||v>=175) return;
     var inset=S.dims.d/Math.tan(v*Math.PI/180);
@@ -2455,7 +2464,7 @@ function refreshDraw(){
     ". Side edges are "+fmtIn(edgeList()[1].length)+" long — boxing follows that length.";
   if (S.shape==="tri") $("shapeNote").innerHTML="<b>Angle tool:</b> "+cornerAngles()+"."+
     (slopeSagitta()>0?" Curved "+S.dims.slopeSide+" slope: R "+fmtIn(S.dims.slopeRadius)+
-      ", bulges "+fmtIn(slopeSagitta())+" out.":"");
+      ", bulges "+fmtIn(slopeSagitta())+(S.dims.slopeDir<0?" inward":" outward")+".":"");
   if (S.shape==="curve") $("shapeNote").innerHTML="Curved front bulges "+fmtIn(sagitta())+
     " past the chord, so the footprint is "+fmtIn(footprintDepth())+
     " deep — face, bottom, and board depth all include the bulge. Curved edge is "+
@@ -2770,6 +2779,67 @@ function renderReview(){
 var CAM_STEPS=["1 · Photo","2 · Trace outline","3 · Known edge",
   "4 · Second edge + angle (optional)","5 · Face panels","6 · Confirm"];
 var camStream=null, camMsg="", camDrag=null;
+/* Undo/redo for every trace edit (points, sides, curve, seam, selections,
+   drags) so a misclick is never permanent. In-memory only. */
+var camHistory=[], camFuture=[];
+function camSnapshot(){
+  return JSON.parse(JSON.stringify({points:S.cam.points,seamPts:S.cam.seamPts,
+    bulge:S.cam.bulge,curveSeg:S.cam.curveSeg,knownSeg:S.cam.knownSeg,
+    secondSeg:S.cam.secondSeg,useSecond:S.cam.useSecond,closed:S.cam.closed,
+    panelVerified:S.cam.panelVerified}));
+}
+function camRestore(snap){
+  ["points","seamPts","bulge","curveSeg","knownSeg","secondSeg","useSecond",
+   "closed","panelVerified"].forEach(function(k){ S.cam[k]=snap[k]; });
+}
+function pushCamHistory(snap){
+  camHistory.push(snap||camSnapshot());
+  if (camHistory.length>60) camHistory.shift();
+  camFuture=[];
+}
+function camUndoAction(){
+  if (!camHistory.length) return;
+  camFuture.push(camSnapshot());
+  camRestore(camHistory.pop());
+  camMsg="Undone.";
+  renderCamera();
+}
+function camRedoAction(){
+  if (!camFuture.length) return;
+  camHistory.push(camSnapshot());
+  camRestore(camFuture.pop());
+  camMsg="Redone.";
+  renderCamera();
+}
+function fixSegAfterPointRemove(seg,i,n){
+  if (seg<0) return -1;
+  if (seg===i||seg===(i-1+n)%n) return -1;
+  return seg>i?seg-1:seg;
+}
+function removeCamPoint(i){
+  var n=S.cam.points.length;
+  if (i<0||i>=n) return;
+  pushCamHistory();
+  S.cam.knownSeg=fixSegAfterPointRemove(S.cam.knownSeg,i,n);
+  S.cam.secondSeg=fixSegAfterPointRemove(S.cam.secondSeg,i,n);
+  var cs=fixSegAfterPointRemove(S.cam.curveSeg,i,n);
+  if (cs!==S.cam.curveSeg&&S.cam.curveSeg>=0&&
+      (S.cam.curveSeg===i||S.cam.curveSeg===(i-1+n)%n)) S.cam.bulge=null;
+  S.cam.curveSeg=cs;
+  S.cam.points.splice(i,1);
+  if (S.cam.points.length<3) S.cam.closed=false;
+  camMsg="Point "+(i+1)+" removed — Undo brings it back.";
+  ensureCamSelections();
+  renderCamera();
+}
+function removeCamSeg(i){
+  var n=S.cam.points.length;
+  if (i<0||n<2) return;
+  /* removing a side deletes its end corner, joining the neighbours */
+  removeCamPoint((i+1)%n);
+  camMsg="Side "+(i+1)+" removed — Undo brings it back.";
+  renderCamera();
+}
 function camSegs(){
   var pts=S.cam.points, n=pts.length, out=[], i;
   if (n<2) return out;
@@ -2951,6 +3021,15 @@ function camDerivedShape(){
       else if (ends.indexOf(ti)>=0&&ends.indexOf(leftI)>=0) out.slopeSide="left";
       if (out.slopeSide){
         out.slopeRadius=est.radius.R;
+        /* bulge on the centroid side of the chord = curve caves inward */
+        var cs2=est.segs[S.cam.curveSeg];
+        var cen2=[(est.pts[0][0]+est.pts[1][0]+est.pts[2][0])/3,
+                  (est.pts[0][1]+est.pts[1][1]+est.pts[2][1])/3];
+        function sideSign(q){
+          return (cs2.b[0]-cs2.a[0])*(q[1]-cs2.a[1])-
+                 (cs2.b[1]-cs2.a[1])*(q[0]-cs2.a[0]);
+        }
+        out.slopeDir=(est.bulge&&sideSign(est.bulge)*sideSign(cen2)>0)?-1:1;
         notes.push("Edge "+(S.cam.curveSeg+1)+" is the curved "+
           out.slopeSide+" slope (radius ≈ "+fmtIn(est.radius.R)+
           ", bulge ≈ "+fmtIn(est.radius.sagitta)+
@@ -3084,7 +3163,8 @@ function camSegListHtml(){
     return '<div class="seg-row"><span class="grow"><b>'+camSegName(g)+"</b>"+lenTxt+"</span>"+
       '<button data-cam-known="'+g.i+'" class="'+(S.cam.knownSeg===g.i?"on":"")+'">Known</button>'+
       '<button data-cam-second="'+g.i+'" class="'+(S.cam.secondSeg===g.i?"on":"")+'">Second</button>'+
-      '<button data-cam-curve="'+g.i+'" class="'+(S.cam.curveSeg===g.i?"curve-on":"")+'">Curve</button></div>';
+      '<button data-cam-curve="'+g.i+'" class="'+(S.cam.curveSeg===g.i?"curve-on":"")+'">Curve</button>'+
+      '<button data-cam-remove-seg="'+g.i+'" aria-label="Remove side '+(g.i+1)+'">✕ Remove</button></div>';
   }).join("");
 }
 function camOverlaySvg(){
@@ -3180,7 +3260,7 @@ function attachCamPointer(){
     var q=toPhoto(e), thr=Math.max(S.camImgW,S.camImgH)*0.045;
     var pi=nearIdx(S.cam.points,q,thr);
     var si=nearIdx(S.cam.seamPts,q,thr);
-    camDrag={start:q,moved:false,kind:null,idx:-1};
+    camDrag={start:q,moved:false,kind:null,idx:-1,before:camSnapshot()};
     if (S.cam.mode==="seam"&&si>=0){camDrag.kind="seam";camDrag.idx=si;}
     else if (S.cam.mode==="curve"&&S.cam.bulge&&
       Math.hypot(S.cam.bulge[0]-q[0],S.cam.bulge[1]-q[1])<thr){camDrag.kind="bulge";}
@@ -3202,14 +3282,55 @@ function attachCamPointer(){
   };
   svg.onpointerup=function(e){
     var wasDrag=camDrag&&camDrag.moved;
+    var camDragBefore=camDrag?camDrag.before:null;
     var q=toPhoto(e);
     camDrag=null;
-    if (wasDrag){ renderCamera(); return; }
+    if (wasDrag){
+      if (camDragBefore) pushCamHistory(camDragBefore);
+      renderCamera(); return;
+    }
     camTap(q);
   };
 }
 function camTap(q){
   camMsg="";
+  if (S.cam.mode==="delete"){
+    var thrD=Math.max(S.camImgW,S.camImgH)*0.06;
+    function near(list){
+      var best=-1,bd=thrD;
+      list.forEach(function(pt,i){
+        var d=Math.hypot(pt[0]-q[0],pt[1]-q[1]);
+        if (d<bd){bd=d;best=i;}
+      });
+      return best;
+    }
+    var piD=near(S.cam.points), siD=near(S.cam.seamPts);
+    if (piD>=0){ removeCamPoint(piD); return; }
+    if (siD>=0){
+      pushCamHistory();
+      S.cam.seamPts.splice(siD,1); S.cam.panelVerified=false;
+      camMsg="Seam point removed — Undo brings it back.";
+      renderCamera(); return;
+    }
+    if (S.cam.bulge&&Math.hypot(S.cam.bulge[0]-q[0],S.cam.bulge[1]-q[1])<thrD){
+      pushCamHistory();
+      S.cam.bulge=null; S.cam.curveSeg=-1;
+      camMsg="Curve removed — Undo brings it back.";
+      renderCamera(); return;
+    }
+    var segsD=camSegs(),bestD=-1,bdD=thrD;
+    segsD.forEach(function(g){
+      var vx=g.b[0]-g.a[0],vy=g.b[1]-g.a[1];
+      var t=Math.min(1,Math.max(0,((q[0]-g.a[0])*vx+(q[1]-g.a[1])*vy)/
+        Math.max(vx*vx+vy*vy,0.001)));
+      var d=Math.hypot(q[0]-(g.a[0]+t*vx),q[1]-(g.a[1]+t*vy));
+      if (d<bdD){bdD=d;bestD=g.i;}
+    });
+    if (bestD>=0){ removeCamSeg(bestD); return; }
+    camMsg="Tap a point or side to remove it.";
+    renderCamera(); return;
+  }
+  pushCamHistory();
   var thr=Math.max(S.camImgW,S.camImgH)*0.045;
   if (S.cam.mode==="trace"){
     if (S.cam.points.length>=3&&
@@ -3262,6 +3383,7 @@ function setCamPhoto(src,w,h,name,keepTrace){
   stopLiveCamera();
   S.camPhotoSrc=src; S.camImgW=w; S.camImgH=h; S.cam.photoName=name||"Photo loaded";
   if (!keepTrace){
+    camHistory=[]; camFuture=[];
     S.cam.points=[]; S.cam.seamPts=[]; S.cam.bulge=null; S.cam.curveSeg=-1;
     S.cam.knownSeg=-1; S.cam.secondSeg=-1; S.cam.panelVerified=false;
     S.cam.panelVerify=""; S.cam.mode="trace";
@@ -3300,6 +3422,7 @@ function loadPhotoFile(file){
   }
 }
 function makeSamplePhoto(){
+  camHistory=[]; camFuture=[];
   var cv=document.createElement("canvas"); cv.width=860; cv.height=600;
   var c=cv.getContext("2d");
   c.fillStyle="#8b93a1"; c.fillRect(0,0,860,600);
@@ -3326,7 +3449,8 @@ function makeSamplePhoto(){
 }
 function camModeChipsHtml(){
   var modes=[["trace","✏️ Trace points"],["select","👆 Select edge"],
-    ["curve","◠ Curve bulge"],["seam","🧵 Panel seam"]];
+    ["curve","◠ Curve bulge"],["seam","🧵 Panel seam"],
+    ["delete","🗑 Remove point/side"]];
   return '<div class="chips" id="camModeChips">'+modes.map(function(m){
     return '<button class="chip sm'+(S.cam.mode===m[0]?" on":"")+
       '" data-cam-mode="'+m[0]+'">'+m[1]+"</button>";
@@ -3345,6 +3469,10 @@ function renderCamera(){
   renderCamCanvas();
   var p="", est=camEstimates();
   if (camMsg) p+='<div class="warn">'+esc(camMsg)+"</div>";
+  if (S.camStep>=1)
+    p+='<div class="row" style="margin-bottom:10px">'+
+      '<button class="btn" id="camUndoBtn"'+(camHistory.length?"":" disabled")+'>↩ Undo</button>'+
+      '<button class="btn" id="camRedoBtn"'+(camFuture.length?"":" disabled")+'>↪ Redo</button></div>';
   if (S.camStep===0){
     var liveOK=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
     p+="<h3 style='margin-top:0'>Take a picture of the cushion or board</h3>"+
@@ -3377,8 +3505,13 @@ function renderCamera(){
       "<b>Curve</b> below, then use <b>Curve bulge</b> mode and tap the outermost point of the curve.</p>"+
       camModeChipsHtml()+
       '<div class="row" style="margin-top:10px">'+
-      '<button class="btn" id="camUndo">Undo point</button>'+
       '<button class="btn" id="camClear">Clear trace</button></div>'+
+      (S.cam.points.length
+        ? "<h3>Points</h3><div class=\"chips\">"+S.cam.points.map(function(q,i){
+            return '<button class="chip sm" data-cam-remove-point="'+i+
+              '">Point '+(i+1)+' ✕</button>';
+          }).join("")+"</div>"
+        : "")+
       "<h3>Edges</h3>"+camSegListHtml()+
       '<div id="camEstimates">'+camEstimatesHtml()+"</div>";
   } else if (S.camStep===2){
@@ -3473,16 +3606,19 @@ function renderCamera(){
     b.onclick=function(){ S.cam.mode=b.getAttribute("data-cam-mode"); renderCamera(); };
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-cam-known]"),function(b){
-    b.onclick=function(){ S.cam.knownSeg=parseInt(b.getAttribute("data-cam-known"),10);
+    b.onclick=function(){ pushCamHistory();
+      S.cam.knownSeg=parseInt(b.getAttribute("data-cam-known"),10);
       if (S.cam.secondSeg===S.cam.knownSeg) S.cam.secondSeg=-1;
       ensureCamSelections(); renderCamera(); };
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-cam-second]"),function(b){
-    b.onclick=function(){ S.cam.secondSeg=parseInt(b.getAttribute("data-cam-second"),10);
+    b.onclick=function(){ pushCamHistory();
+      S.cam.secondSeg=parseInt(b.getAttribute("data-cam-second"),10);
       S.cam.useSecond=true; renderCamera(); };
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-cam-curve]"),function(b){
     b.onclick=function(){
+      pushCamHistory();
       var i=parseInt(b.getAttribute("data-cam-curve"),10);
       if (S.cam.curveSeg===i){ S.cam.curveSeg=-1; S.cam.bulge=null; }
       else { S.cam.curveSeg=i; S.cam.mode="curve";
@@ -3502,10 +3638,17 @@ function renderCamera(){
   bindCamInput($("camKnownLen"),function(v){ S.cam.knownLen=v; });
   bindCamInput($("camSecondLen"),function(v){ S.cam.secondLen=v; });
   bindCamInput($("camAngle"),function(v){ S.cam.angle=v; });
-  var undo=$("camUndo");
-  if (undo) undo.onclick=function(){ S.cam.points.pop(); ensureCamSelections(); renderCamera(); };
+  var undoB=$("camUndoBtn"); if (undoB) undoB.onclick=camUndoAction;
+  var redoB=$("camRedoBtn"); if (redoB) redoB.onclick=camRedoAction;
+  Array.prototype.forEach.call(document.querySelectorAll("[data-cam-remove-seg]"),function(b){
+    b.onclick=function(){ removeCamSeg(parseInt(b.getAttribute("data-cam-remove-seg"),10)); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-cam-remove-point]"),function(b){
+    b.onclick=function(){ removeCamPoint(parseInt(b.getAttribute("data-cam-remove-point"),10)); };
+  });
   var clear=$("camClear");
   if (clear) clear.onclick=function(){
+    pushCamHistory();
     S.cam.points=[]; S.cam.seamPts=[]; S.cam.bulge=null; S.cam.curveSeg=-1;
     S.cam.knownSeg=-1; S.cam.secondSeg=-1; S.cam.panelVerified=false; renderCamera();
   };
@@ -3606,6 +3749,7 @@ function useCamShape(){
   S.dims.slopeRadius=(der.shape==="tri"&&der.slopeRadius)
     ? Math.max(Math.round(der.slopeRadius*2)/2,1) : 0;
   if (der.slopeSide) S.dims.slopeSide=der.slopeSide;
+  S.dims.slopeDir=der.slopeDir<0?-1:1;
   var seam=der.est.seam;
   if (seam){
     var seamVal=S.cam.panelVerified?num(S.cam.panelVerify,seam.auto):seam.auto;
