@@ -878,10 +878,14 @@ function svgShape(mode){
     out+='</g><path d="'+outlinePath()+'" fill="none" stroke="var(--shape-line)" stroke-width="'+(fs/7)+'"/>';
     for(i=0;i<rects.length;i++){
       var cx=rects[i].x+rects[i].w/2, cy=rects[i].y+rects[i].h/2;
-      out+='<text x="'+cx+'" y="'+(S.panels[i].grain?cy-fs*0.85:cy)+
+      var psz=panelFinalSizes()[i];
+      out+='<text x="'+cx+'" y="'+(cy-fs*0.75)+
         '" font-size="'+fs+'" fill="#fff" font-weight="700" text-anchor="middle" dominant-baseline="middle">Panel '+(i+1)+'</text>';
+      out+='<text x="'+cx+'" y="'+(cy+fs*0.55)+
+        '" font-size="'+(fs*0.85)+'" fill="#fff" font-weight="600" text-anchor="middle" dominant-baseline="middle">'+
+        fmtIn(psz.w)+" × "+fmtIn(psz.d)+'</text>';
       if (S.panels[i].grain){
-        var ang={N:0,E:90,S:180,W:-90}[S.panels[i].grain], ay=cy+fs*1.05;
+        var ang={N:0,E:90,S:180,W:-90}[S.panels[i].grain], ay=cy+fs*1.75;
         out+='<text x="'+cx+'" y="'+ay+'" font-size="'+(fs*1.7)+'" font-weight="800" fill="#fff"'+
           ' stroke="rgba(0,0,0,0.5)" stroke-width="'+(fs/7)+'" style="paint-order:stroke"'+
           ' text-anchor="middle" dominant-baseline="middle" transform="rotate('+ang+' '+cx+' '+ay+')">\u2191</text>';
@@ -899,12 +903,37 @@ function svgShape(mode){
     out+='<text x="'+(w/2)+'" y="'+(dy-fs*0.35)+'" font-size="'+fs+'" fill="var(--ink)" font-weight="700" text-anchor="middle">'+
       (S.shape==="trap"?"Front ":"")+fmtIn(w)+'</text>';
     out+='<text x="'+(dx-fs*0.4)+'" y="'+(d/2)+'" font-size="'+fs+'" fill="var(--ink)" font-weight="700" text-anchor="middle" transform="rotate(-90 '+(dx-fs*0.4)+' '+(d/2)+')">'+fmtIn(d)+'</text>';
-    if (S.shape==="trap")
-      out+='<text x="'+(w/2)+'" y="'+(fs*1.25)+'" font-size="'+(fs*0.85)+'" fill="var(--ink)" text-anchor="middle">Back '+fmtIn(S.dims.back)+'</text>';
     if (S.shape==="curve")
       out+='<text x="'+(w/2)+'" y="'+(d/2)+'" font-size="'+(fs*0.9)+'" fill="var(--ink)" text-anchor="middle">Radius '+fmtIn(S.dims.radius)+'</text>';
-    var ang=cornerAngles();
-    if (ang) out+='<text x="'+(w/2)+'" y="'+(d-fs*0.7)+'" font-size="'+(fs*0.85)+'" fill="var(--muted)" text-anchor="middle">'+ang+'</text>';
+    /* every edge length + every corner angle, on the drawing */
+    var pts=points(), cen=[0,0];
+    pts.forEach(function(q){ cen[0]+=q[0]/pts.length; cen[1]+=q[1]/pts.length; });
+    function unit2(x,y){ var m=Math.hypot(x,y)||1; return [x/m,y/m]; }
+    edgeList().forEach(function(e){
+      var u=unit2(cen[0]-e.mid[0],cen[1]-e.mid[1]);
+      out+='<text x="'+(e.mid[0]+u[0]*fs*1.05)+'" y="'+(e.mid[1]+u[1]*fs*1.05)+
+        '" font-size="'+(fs*0.9)+'" font-weight="800" fill="var(--ink)" '+
+        'text-anchor="middle" dominant-baseline="middle">'+fmtIn(e.length)+'</text>';
+    });
+    pts.forEach(function(q,i){
+      var prev=pts[(i+pts.length-1)%pts.length], next=pts[(i+1)%pts.length];
+      var v1=[prev[0]-q[0],prev[1]-q[1]], v2=[next[0]-q[0],next[1]-q[1]];
+      var den=Math.hypot(v1[0],v1[1])*Math.hypot(v2[0],v2[1]);
+      if (!den) return;
+      var ang=Math.acos(Math.min(1,Math.max(-1,
+        (v1[0]*v2[0]+v1[1]*v2[1])/den)))*180/Math.PI;
+      if (Math.abs(ang-90)<1.5){
+        var u1=unit2(v1[0],v1[1]), u2=unit2(v2[0],v2[1]), m=fs*0.95;
+        out+='<path d="M'+(q[0]+u1[0]*m)+","+(q[1]+u1[1]*m)+
+          " L"+(q[0]+(u1[0]+u2[0])*m)+","+(q[1]+(u1[1]+u2[1])*m)+
+          " L"+(q[0]+u2[0]*m)+","+(q[1]+u2[1]*m)+
+          '" fill="none" stroke="var(--ink)" stroke-width="'+(fs/10)+'"/>';
+      }
+      var u=unit2(cen[0]-q[0],cen[1]-q[1]);
+      out+='<text x="'+(q[0]+u[0]*fs*2.0)+'" y="'+(q[1]+u[1]*fs*2.0)+
+        '" font-size="'+(fs*0.9)+'" font-weight="700" fill="var(--ink)" '+
+        'text-anchor="middle" dominant-baseline="middle">'+Math.round(ang)+'°</text>';
+    });
   }
   if (mode==="edges"){
     edgeList().forEach(function(e){
@@ -918,7 +947,7 @@ function svgShape(mode){
       var lx=e.mid[0]+(e.id==="left"?-fs*0.4:(e.id==="right"?fs*0.4:0));
       var anch=e.id==="left"?"end":(e.id==="right"?"start":"middle");
       out+='<text x="'+lx+'" y="'+ly+'" font-size="'+(fs*0.85)+'" font-weight="700" fill="var(--ink)" text-anchor="'+anch+'">'+
-        e.label.split(" ")[0]+(f?" · "+FEAT[f].label:"")+'</text>';
+        e.label.split(" ")[0]+" "+fmtIn(e.length)+(f?" · "+FEAT[f].label:"")+'</text>';
     });
   }
   out+='</svg>';
@@ -2215,13 +2244,13 @@ function renderDraw(){
   bind("dimW",function(v){ if(v>0)S.dims.w=v; });
   bind("dimD",function(v){ if(v>0)S.dims.d=v; });
   bind("dimBack",function(v){ if(v>0)S.dims.back=Math.min(v,S.dims.w); });
-  bind("dimApex",function(v){ if(v>0)S.dims.apex=Math.min(v,S.dims.w); });
+  bind("dimApex",function(v){ if(v>=0)S.dims.apex=Math.min(v,S.dims.w); });
   bind("dimR",function(v){ if(v>0)S.dims.radius=v; });
   bind("dimAngle",function(v){
     if(v<=5||v>=175) return;
     var inset=S.dims.d/Math.tan(v*Math.PI/180);
     if (S.shape==="trap") S.dims.back=Math.max(1,S.dims.w-2*inset);
-    if (S.shape==="tri") S.dims.apex=Math.max(0.5,Math.min(S.dims.w-0.5,inset));
+    if (S.shape==="tri") S.dims.apex=Math.max(0,Math.min(S.dims.w,inset));
   });
 }
 function refreshDraw(){
@@ -2593,6 +2622,40 @@ function camEstimates(){
   var tr=camTransform();
   if (!tr) return null;
   var pts=tr.pts, n=pts.length, segs=[], i;
+  /* Rotate the corrected shape so the front edge (bottom-most horizontal
+     edge in the PHOTO, or the marked curved edge) sits horizontal at the
+     bottom. Lengths/angles don't change, but width/depth/apex then read
+     true instead of off a skewed bounding box — a 90° corner stays 90°
+     in the derived shape and drawing. */
+  var photoSegs=camSegs(), frontIdx=-1;
+  if (n>3&&S.cam.curveSeg>=0&&S.cam.curveSeg<photoSegs.length&&tr.bulge)
+    frontIdx=S.cam.curveSeg;
+  else {
+    var hs=photoSegs.filter(function(g){
+      return Math.abs(g.b[0]-g.a[0])>=Math.abs(g.b[1]-g.a[1]); });
+    var pool=hs.length?hs:photoSegs;
+    if (pool.length)
+      frontIdx=pool.slice().sort(function(a,b){return b.mid[1]-a.mid[1];})[0].i;
+  }
+  if (frontIdx>=0&&n>=3){
+    var fa=pts[frontIdx], fb=pts[(frontIdx+1)%n];
+    var rot=-Math.atan2(fb[1]-fa[1],fb[0]-fa[0]);
+    function rotPt(q){
+      var x=q[0]-fa[0], y=q[1]-fa[1];
+      return [fa[0]+x*Math.cos(rot)-y*Math.sin(rot),
+              fa[1]+x*Math.sin(rot)+y*Math.cos(rot)];
+    }
+    var rpts=pts.map(rotPt);
+    var cx=rpts.reduce(function(a,q){return a+q[0];},0)/n;
+    var cy=rpts.reduce(function(a,q){return a+q[1];},0)/n;
+    var frontY=(rpts[frontIdx][1]+rpts[(frontIdx+1)%n][1])/2;
+    if (cy>frontY){ /* shape ended up below the front edge: flip 180° */
+      rot+=Math.PI; rpts=pts.map(rotPt);
+    }
+    pts=rpts;
+    if (tr.bulge) tr.bulge=rotPt(tr.bulge);
+    tr.seam=tr.seam.map(rotPt);
+  }
   var count=S.cam.closed?n:n-1;
   for(i=0;i<count;i++){
     var a=pts[i], b=pts[(i+1)%n];
@@ -2628,6 +2691,7 @@ function camEstimates(){
       auto:(tr.seam[0][1]+tr.seam[1][1])/2-bbox.minY,total:bbox.d};
   }
   return {pts:pts,segs:segs,angles:angles,bbox:bbox,radius:radius,seam:seam,
+    bulge:tr.bulge,seamPts:tr.seam,frontIdx:frontIdx,
     corrected:tr.corrected};
 }
 function camDerivedShape(){
@@ -2645,7 +2709,15 @@ function camDerivedShape(){
     var base=horizSeg(true);
     var top=est.pts.slice().sort(function(a,b){return a[1]-b[1];})[0];
     out.shape="tri"; out.w=base?base.len:est.bbox.w; out.d=est.bbox.d;
-    out.apex=top[0]-est.bbox.minX;
+    out.apex=Math.min(Math.max(top[0]-est.bbox.minX,0),out.w);
+    if (est.radius){
+      out.radius=est.radius.R;
+      notes.push("Edge "+(S.cam.curveSeg+1)+" is marked curved (radius ≈ "+
+        fmtIn(est.radius.R)+", bulge ≈ "+fmtIn(est.radius.sagitta)+
+        "). Loaded as a triangle so the straight edges and corner angles stay "+
+        "true — the slope is figured straight on the cut list, so check that "+
+        "edge against the tape.");
+    }
   } else if (est.radius){
     out.shape="curve"; out.w=est.radius.chord;
     out.d=Math.max(est.bbox.d-est.radius.sagitta,1);
@@ -2670,6 +2742,63 @@ function camDerivedShape(){
       "The optional step 4 tightens them up.");
   return out;
 }
+
+/* True-shape drawing from the entered dimensions: corrected outline drawn
+   to scale (photo skew removed), every edge length and corner angle on it. */
+function camRectifiedSvg(est){
+  var pts=est.pts, n=pts.length, bb=est.bbox;
+  var W=Math.max(bb.w,1), D=Math.max(bb.d,1);
+  var pad=Math.max(W,D)*0.24+2, fs=Math.max(W,D)/15;
+  var cx=pts.reduce(function(a,q){return a+q[0];},0)/n;
+  var cy=pts.reduce(function(a,q){return a+q[1];},0)/n;
+  function unit(x,y){ var m=Math.hypot(x,y)||1; return [x/m,y/m]; }
+  var out='<svg viewBox="'+(bb.minX-pad)+" "+(bb.minY-pad)+" "+(W+2*pad)+" "+(D+2*pad)+
+    '" role="img" aria-label="True shape from entered dimensions" '+
+    'style="width:100%;height:auto;display:block">';
+  var path="M"+pts[0][0]+","+pts[0][1];
+  est.segs.forEach(function(g){
+    if (g.i===S.cam.curveSeg&&est.bulge){
+      var qx=2*est.bulge[0]-(g.a[0]+g.b[0])/2, qy=2*est.bulge[1]-(g.a[1]+g.b[1])/2;
+      path+=" Q"+qx+","+qy+" "+g.b[0]+","+g.b[1];
+    } else path+=" L"+g.b[0]+","+g.b[1];
+  });
+  path+=" Z";
+  out+='<path d="'+path+'" fill="var(--shape-fill)" stroke="var(--shape-line)" '+
+    'stroke-width="'+(fs/7)+'"/>';
+  est.segs.forEach(function(g){
+    var col=g.i===S.cam.knownSeg?"var(--teal)":
+      (est.corrected&&g.i===S.cam.secondSeg?"var(--purple)":
+      (g.i===S.cam.curveSeg?"var(--accent)":"var(--shape-line)"));
+    out+='<line x1="'+g.a[0]+'" y1="'+g.a[1]+'" x2="'+g.b[0]+'" y2="'+g.b[1]+
+      '" stroke="'+col+'" stroke-width="'+(fs/4.5)+'" stroke-linecap="round" opacity="0.55"/>';
+    var u=unit(g.mid[0]-cx,g.mid[1]-cy);
+    var lx=g.mid[0]+u[0]*fs*1.15, ly=g.mid[1]+u[1]*fs*1.15;
+    out+='<text x="'+lx+'" y="'+ly+'" font-size="'+fs+'" font-weight="800" '+
+      'fill="var(--ink)" text-anchor="middle" dominant-baseline="middle">'+
+      (g.i+1)+" · "+fmtIn(g.len)+"</text>";
+  });
+  pts.forEach(function(q,i){
+    var prev=pts[(i+n-1)%n], next=pts[(i+1)%n];
+    var ang=est.angles[i];
+    if (isFinite(ang)&&Math.abs(ang-90)<1.5){
+      var u1=unit(prev[0]-q[0],prev[1]-q[1]), u2=unit(next[0]-q[0],next[1]-q[1]);
+      var m=fs*0.95;
+      out+='<path d="M'+(q[0]+u1[0]*m)+","+(q[1]+u1[1]*m)+
+        " L"+(q[0]+(u1[0]+u2[0])*m)+","+(q[1]+(u1[1]+u2[1])*m)+
+        " L"+(q[0]+u2[0]*m)+","+(q[1]+u2[1]*m)+
+        '" fill="none" stroke="var(--ink)" stroke-width="'+(fs/10)+'"/>';
+    }
+    var u=unit(cx-q[0],cy-q[1]);
+    out+='<circle cx="'+q[0]+'" cy="'+q[1]+'" r="'+(fs/4.5)+
+      '" fill="var(--card)" stroke="var(--teal)" stroke-width="'+(fs/8)+'"/>';
+    if (isFinite(ang))
+      out+='<text x="'+(q[0]+u[0]*fs*1.9)+'" y="'+(q[1]+u[1]*fs*1.9)+
+        '" font-size="'+(fs*0.95)+'" font-weight="700" fill="var(--ink)" '+
+        'text-anchor="middle" dominant-baseline="middle">'+Math.round(ang)+"°</text>";
+  });
+  return out+"</svg>";
+}
+
 function camEstimatesHtml(){
   var est=camEstimates();
   if (!est) return '<div class="note">Pick the known edge and enter its real dimension '+
@@ -2694,7 +2823,12 @@ function camEstimatesHtml(){
   if (est.seam)
     html+="<br>Panel seam ≈ "+fmtIn(est.seam.auto)+" from the "+est.seam.fromEdge+
       " edge (auto-dimensioned, verify in step 5)";
-  return html+"</div>";
+  html+='</div><div class="canvas" style="margin-top:10px">'+camRectifiedSvg(est)+
+    '<p style="color:var(--muted);font-size:.9rem;margin:.4rem 0 0"><b>True shape '+
+    "from your dimensions</b> — drawn to scale with the photo skew removed. "+
+    "Edge lengths and corner angles are on the drawing; this is the shape "+
+    "that loads into Draw.</p></div>";
+  return html;
 }
 function camSegListHtml(){
   var segs=camSegs(), est=camEstimates();
@@ -2939,7 +3073,7 @@ function makeSamplePhoto(){
   S.cam.points=[[150,120],[710,95],[760,430],[110,460]];
   S.cam.closed=true; S.cam.curveSeg=2; S.cam.bulge=[435,505];
   S.cam.seamPts=[[360,108],[350,472]];
-  S.cam.knownSeg=2; S.cam.secondSeg=3; S.cam.knownLen="48";
+  S.cam.knownSeg=2; S.cam.secondSeg=3; S.cam.knownLen="48"; S.cam.useSecond=false; S.cam.secondLen=""; S.cam.panelVerified=false;
   S.cam.mode="trace"; S.camStep=1;
   camMsg="Sample outline traced for you — drag points, then walk the steps. "+
     "Front edge is the known edge at 48″.";
@@ -3221,7 +3355,7 @@ function useCamShape(){
   S.dims.w=Math.max(round16(der.w),1);
   S.dims.d=Math.max(round16(der.d),1);
   if (der.shape==="trap") S.dims.back=Math.min(Math.max(round16(der.back),1),S.dims.w);
-  if (der.shape==="tri") S.dims.apex=Math.min(Math.max(round16(der.apex),0.5),S.dims.w-0.5);
+  if (der.shape==="tri") S.dims.apex=Math.min(Math.max(round16(der.apex),0),S.dims.w);
   if (der.shape==="curve") S.dims.radius=Math.max(Math.round(der.radius*2)/2,S.dims.w/2+0.5);
   var seam=der.est.seam;
   if (seam){
