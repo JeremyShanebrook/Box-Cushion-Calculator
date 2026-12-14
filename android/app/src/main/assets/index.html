@@ -452,11 +452,11 @@ $("cushionName").oninput=function(){
       Each panel gets its own line (and its own yardage) on the cut list. Started from a photo?
       Panels are pulled in from the photo and auto-dimensioned, and each seam asks for verification
       by measuring from an edge before it lands here.</p>
-      <div class="note" style="margin-top:0"><b>Grain arrows:</b> for materials with a grain / pattern
-      direction, put an arrow on a panel — that arrow is the <b>up-the-roll direction</b>, and the roll
-      layout must lay the piece so its arrow points up the roll. <b>No arrow = direction doesn't
-      matter</b> and the piece may be turned sideways to fit. Panel 1 starts with an ↑ back arrow
-      so you can see it work; clear it if the material has no grain.</div>
+      <div class="note" style="margin-top:0"><b>Grain:</b> plain material has two grain options —
+      <b>up the roll</b> or <b>across the roll</b>. Mark a material <b>patterned</b> and all
+      <b>4 directions</b> open up (back / front / left / right), because flipping a pattern
+      180° changes it. <b>No arrow = direction doesn't matter</b> and the piece may be turned
+      sideways to fit.</div>
       <div id="panelPhotoNote"></div>
       <div class="toolbar" id="splitTools">
         <button data-split="single">Single panel</button>
@@ -500,7 +500,7 @@ $("cushionName").oninput=function(){
       <p style="color:var(--muted)">How every cut piece patterns onto the roll width, with
       <b>¼″ minimum between parts</b>. Yardage below comes from this layout length, rounded up
       to the nearest ¼ yard. Shaped pieces (trapezoid / triangle / curve / radius profile) are
-      laid out by their bounding rectangle. A piece with a <b>grain arrow</b> is
+      drawn in their true shape (curve included) inside a dashed bounding box; spacing and yardage use that box. A piece with a <b>grain arrow</b> is
       laid so its arrow points <b>up the roll</b> (↑ on the layout) and is never turned against
       it; a piece with <b>no arrow</b> may be turned sideways if that fits the roll better.
       <b>Continuous boxing</b> (the 3 other edges plus zipper hem, when there's a zipper
@@ -616,7 +616,7 @@ var S = {
   thickness: 4, fabricWidth: 54,
   mainMaterial: "Boxing / backing", weltWidth: "",
   shape: "rect",
-  dims: { w: 48, d: 24, back: 36, apex: 24, radius: 60 },
+  dims: { w: 48, d: 24, back: 36, apex: 24, radius: 60, slopeRadius: 0, slopeSide: "right" },
   edges: { front: "welt", back: "zipper", left: "", right: "" },
   edgeRadius: { front: 2, back: 2, left: 2, right: 2 },
   /* Boxing option: "continuous" (default - one piece around the other
@@ -634,6 +634,9 @@ var S = {
   /* grain arrow per piece: "" = no arrow, direction doesn't matter.
      Face/bottom: N=back S=front W=left E=right. Boxing/welt strip: along/across the piece. */
   grainOther: { bottom: "", boxing: { front: "", back: "", left: "", right: "" }, welt: "" },
+  /* Patterned materials (by material name): grain direction matters all
+     4 ways. Plain material: only up the roll / across the roll. */
+  patternMaterials: {},
   jobName: "",
   /* Camera: traced points are in photo pixel coordinates (camImgW x camImgH).
      The photo itself is not saved with a job (too big for browser storage);
@@ -745,7 +748,15 @@ function enhanceMeasureInputs(root){
 function shapeArea(){
   var w=S.dims.w, d=S.dims.d;
   if (S.shape==="trap") return (w+S.dims.back)/2*d;
-  if (S.shape==="tri") return w*d/2;
+  if (S.shape==="tri"){
+    var area=w*d/2, ss=slopeSagitta();
+    if (ss>0){
+      var R=Math.max(S.dims.slopeRadius,slopeChord()/2+0.01);
+      area+=R*R*Math.acos(Math.min(Math.max((R-ss)/R,-1),1))-
+        (R-ss)*Math.sqrt(Math.max(2*R*ss-ss*ss,0));
+    }
+    return area;
+  }
   if (S.shape==="curve"){
     var R=Math.max(S.dims.radius, w/2+0.01), s=sagitta();
     var segment=R*R*Math.acos(Math.min(Math.max((R-s)/R,-1),1))-
@@ -757,7 +768,9 @@ function shapeArea(){
 function shapeAreaLabel(){
   var w=S.dims.w, d=S.dims.d;
   if (S.shape==="trap") return "("+fmtIn(w)+" + "+fmtIn(S.dims.back)+") \u00f7 2 \u00d7 "+fmtIn(d);
-  if (S.shape==="tri") return fmtIn(w)+" \u00d7 "+fmtIn(d)+" \u00f7 2";
+  if (S.shape==="tri") return fmtIn(w)+" \u00d7 "+fmtIn(d)+" \u00f7 2"+
+    (slopeSagitta()>0?" + curved slope bulge "+fmtIn(slopeSagitta())+" deep (R "+
+      fmtIn(S.dims.slopeRadius)+")":"");
   if (S.shape==="curve") return fmtIn(w)+" \u00d7 "+fmtIn(d)+" + curve bulge "+fmtIn(sagitta())+" deep";
   return fmtIn(w)+" \u00d7 "+fmtIn(d);
 }
@@ -768,7 +781,8 @@ function footprintDepth(){
   return S.dims.d+(S.shape==="curve"?sagitta():0);
 }
 function blankSheetDims(){
-  return { w:S.dims.w, d:footprintDepth() };
+  var bb=shapeBBox();
+  return { w:bb.w, d:bb.d };
 }
 function foamCutBoardFeet(){ return S.foamThickness*shapeArea()/144; }
 function foamBlankBoardFeet(){
@@ -780,12 +794,37 @@ function esc(s){ return String(s).replace(/[&<>"]/g, function(c){
 function fmtYd(y){ return y.toFixed(2).replace(/\.?0+$/,""); }
 /* Grain arrow: the direction on the piece that must point up the roll.
    No arrow ("") = direction doesn't matter, piece may turn in the layout. */
-function grainLabel(dir,ctx){
+function materialPatterned(name){
+  return !!(S.patternMaterials&&S.patternMaterials[name]);
+}
+/* Plain material: a 180 flip is the same grain, so S=N and W=E.
+   Patterned material keeps all 4 directions distinct. */
+function normGrain(dir,material){
+  if (!dir||materialPatterned(material)) return dir||"";
+  return dir==="S"?"N":dir==="W"?"E":dir;
+}
+function grainOptions(ctx,material){
+  if (materialPatterned(material)){
+    return ctx==="face"
+      ? [["","No arrow"],["N","\u2191 Back"],["S","\u2193 Front"],["W","\u2190 Left"],["E","\u2192 Right"]]
+      : [["","No arrow"],["E","\u2192 Along"],["W","\u2190 Along"],["N","\u2191 Across"],["S","\u2193 Across"]];
+  }
+  return ctx==="face"
+    ? [["","No arrow"],["N","\u2191 Up the roll"],["E","\u2192 Across the roll"]]
+    : [["","No arrow"],["E","\u2192 Along \u2014 up the roll"],["N","\u2191 Across \u2014 across the roll"]];
+}
+function grainLabel(dir,ctx,material){
+  dir=normGrain(dir,material);
   if (!dir) return "\u2014 no arrow (any direction)";
-  var names = ctx==="face"
-    ? {N:"\u2191 toward back",S:"\u2193 toward front",W:"\u2190 toward left",E:"\u2192 toward right"}
-    : {N:"\u2191 across the piece",S:"\u2193 across the piece",W:"\u2190 along the piece",E:"\u2192 along the piece"};
-  return names[dir]+" \u2014 points up the roll";
+  if (materialPatterned(material)){
+    var names = ctx==="face"
+      ? {N:"\u2191 toward back",S:"\u2193 toward front",W:"\u2190 toward left",E:"\u2192 toward right"}
+      : {N:"\u2191 across the piece",S:"\u2193 across the piece",W:"\u2190 along the piece",E:"\u2192 along the piece"};
+    return names[dir]+" \u2014 patterned, points up the roll";
+  }
+  if (ctx==="face")
+    return dir==="N"?"\u2191 up the roll":"\u2192 across the roll";
+  return dir==="E"?"along the piece \u2014 up the roll":"across the piece \u2014 across the roll";
 }
 /* Dacron: 36in wide, by the yard, materials-list only - it does not change
    foam or cut dimensions. Yardage figured as a wrap piece covering the top
@@ -817,11 +856,98 @@ function points(){
   if (S.shape==="tri") return [[S.dims.apex,0],[w,d],[0,d]];
   return [[0,0],[w,0],[w,d],[0,d]]; /* rect + curve */
 }
+/* Curved slope on a triangle (quarter-round style): radius on one slope,
+   bulging outward. Sagitta from chord + radius. */
+function slopeChord(){
+  var p=points();
+  var a=S.dims.slopeSide==="left"?p[2]:p[0], b=S.dims.slopeSide==="left"?p[0]:p[1];
+  return Math.hypot(b[0]-a[0],b[1]-a[1]);
+}
+function slopeSagitta(){
+  if (S.shape!=="tri"||!(S.dims.slopeRadius>0)) return 0;
+  var chord=slopeChord(), R=Math.max(S.dims.slopeRadius,chord/2+0.01);
+  return R-Math.sqrt(Math.max(R*R-(chord/2)*(chord/2),0));
+}
+function slopeCurveControl(a,b){
+  var p=points(), cen=[(p[0][0]+p[1][0]+p[2][0])/3,(p[0][1]+p[1][1]+p[2][1])/3];
+  var mx=(a[0]+b[0])/2, my=(a[1]+b[1])/2;
+  var vx=b[0]-a[0], vy=b[1]-a[1], m=Math.hypot(vx,vy)||1;
+  var nx=-vy/m, ny=vx/m;
+  if ((mx+nx-cen[0])*(mx-cen[0])+(my+ny-cen[1])*(my-cen[1])<0){ nx=-nx; ny=-ny; }
+  var sag=slopeSagitta();
+  return [mx+nx*2*sag,my+ny*2*sag];
+}
+function quadPts(a,c,b,n){
+  var out=[],i,t;
+  for(i=1;i<=n;i++){ t=i/n;
+    out.push([(1-t)*(1-t)*a[0]+2*(1-t)*t*c[0]+t*t*b[0],
+              (1-t)*(1-t)*a[1]+2*(1-t)*t*c[1]+t*t*b[1]]);
+  }
+  return out;
+}
+/* Sampled final-size outline (curve included) in cushion coordinates. */
+function outlinePts(){
+  var p=points(), w=S.dims.w, d=S.dims.d;
+  if (S.shape==="curve"){
+    return [p[0],p[1]].concat(quadPts(p[2],[w/2,d+2*sagitta()],p[3],24));
+  }
+  if (S.shape==="tri"&&slopeSagitta()>0){
+    var out=[p[0]];
+    if (S.dims.slopeSide==="left"){
+      out.push(p[1],p[2]);
+      out=out.concat(quadPts(p[2],slopeCurveControl(p[2],p[0]),p[0],24).slice(0,-1));
+    } else {
+      out=out.concat(quadPts(p[0],slopeCurveControl(p[0],p[1]),p[1],24));
+      out.push(p[2]);
+    }
+    return out;
+  }
+  return p;
+}
+function shapeBBox(){
+  var pts=outlinePts();
+  var xs=pts.map(function(q){return q[0];}), ys=pts.map(function(q){return q[1];});
+  var bb={minX:Math.min.apply(null,xs),maxX:Math.max.apply(null,xs),
+    minY:Math.min.apply(null,ys),maxY:Math.max.apply(null,ys)};
+  bb.w=bb.maxX-bb.minX; bb.d=bb.maxY-bb.minY;
+  return bb;
+}
+function clipPolyRect(poly,x0,y0,x1,y1){
+  function clip(pts,inside,inter){
+    var out=[],i,cur,prv;
+    for(i=0;i<pts.length;i++){
+      cur=pts[i]; prv=pts[(i+pts.length-1)%pts.length];
+      if (inside(cur)){ if(!inside(prv)) out.push(inter(prv,cur)); out.push(cur); }
+      else if (inside(prv)) out.push(inter(prv,cur));
+    }
+    return out;
+  }
+  function ix(c){ return function(a,b){ var t=(c-a[0])/((b[0]-a[0])||1e-9);
+    return [c,a[1]+t*(b[1]-a[1])]; }; }
+  function iy(c){ return function(a,b){ var t=(c-a[1])/((b[1]-a[1])||1e-9);
+    return [a[0]+t*(b[0]-a[0]),c]; }; }
+  var out=poly;
+  out=clip(out,function(q){return q[0]>=x0;},ix(x0));
+  out=clip(out,function(q){return q[0]<=x1;},ix(x1));
+  out=clip(out,function(q){return q[1]>=y0;},iy(y0));
+  out=clip(out,function(q){return q[1]<=y1;},iy(y1));
+  return out;
+}
 function outlinePath(){
   var p=points(), w=S.dims.w, d=S.dims.d;
   if (S.shape==="curve"){
     return "M"+p[0][0]+","+p[0][1]+" L"+p[1][0]+","+p[1][1]+" L"+p[2][0]+","+p[2][1]+
       " Q"+(w/2)+","+(d+2*sagitta())+" "+p[3][0]+","+p[3][1]+" Z";
+  }
+  if (S.shape==="tri"&&slopeSagitta()>0){
+    if (S.dims.slopeSide==="left"){
+      var c=slopeCurveControl(p[2],p[0]);
+      return "M"+p[0][0]+","+p[0][1]+" L"+p[1][0]+","+p[1][1]+" L"+p[2][0]+","+p[2][1]+
+        " Q"+c[0]+","+c[1]+" "+p[0][0]+","+p[0][1]+" Z";
+    }
+    var c2=slopeCurveControl(p[0],p[1]);
+    return "M"+p[0][0]+","+p[0][1]+" Q"+c2[0]+","+c2[1]+" "+p[1][0]+","+p[1][1]+
+      " L"+p[2][0]+","+p[2][1]+" Z";
   }
   return "M"+p.map(function(q){return q[0]+","+q[1];}).join(" L")+" Z";
 }
@@ -834,8 +960,19 @@ function edgeList(){
       mid:mid||[(a[0]+b[0])/2,(a[1]+b[1])/2]});
   }
   if (S.shape==="tri"){
-    add("right","Right slope",p[0],p[1]); add("front","Front (base)",p[1],p[2]);
-    add("left","Left slope",p[2],p[0]);
+    function slope(id,label,a,b,side){
+      if (slopeSagitta()>0&&S.dims.slopeSide===side){
+        var c=slopeCurveControl(a,b), arc=0, prev=a;
+        quadPts(a,c,b,40).forEach(function(q){
+          arc+=Math.hypot(q[0]-prev[0],q[1]-prev[1]); prev=q; });
+        var mid=quadPts(a,c,b,2)[0];
+        add(id,label+" (curved R "+fmtIn(S.dims.slopeRadius)+")",a,b,
+          "M"+a[0]+","+a[1]+" Q"+c[0]+","+c[1]+" "+b[0]+","+b[1],arc,mid);
+      } else add(id,label,a,b);
+    }
+    slope("right","Right slope",p[0],p[1],"right");
+    add("front","Front (base)",p[1],p[2]);
+    slope("left","Left slope",p[2],p[0],"left");
   } else if (S.shape==="curve"){
     var sag=sagitta(), arc=0, prev=p[2], i, t, x, y;
     for(i=1;i<=40;i++){ t=i/40;
@@ -864,7 +1001,10 @@ function heightLabel(){ return isBoard()?"thickness incl. board":"boxing height"
 function svgShape(mode){
   var w=S.dims.w, d=S.dims.d, extra=(S.shape==="curve"?sagitta():0);
   var pad=Math.max(w,d)*0.20+4, fs=Math.max(w,d)/19;
-  var vb=(-pad)+" "+(-pad)+" "+(w+2*pad)+" "+(d+extra+2*pad);
+  var bbS=shapeBBox();
+  var vb=(Math.min(0,bbS.minX)-pad)+" "+(Math.min(0,bbS.minY)-pad)+" "+
+    (Math.max(w,bbS.maxX)-Math.min(0,bbS.minX)+2*pad)+" "+
+    (Math.max(d+extra,bbS.maxY)-Math.min(0,bbS.minY)+2*pad);
   var out='<svg viewBox="'+vb+'" role="img" aria-label="'+shapeName()+' cushion, '+
     fmtIn(w)+' by '+fmtIn(d)+'">';
   out+='<defs><clipPath id="clip-'+mode+'"><path d="'+outlinePath()+'"/></clipPath></defs>';
@@ -1137,10 +1277,21 @@ function cutRows(){
         " down to the bottom edge, + "+(isBoard()?"staple margin "+fmtIn(S.staple)+" underneath"
         :"seam "+fmtIn(seam)+" to the bottom panel")+
         " on that side (replaces the normal "+(S.backing==="wood-wrap"?"wrap":"seam")+" allowance there)";
+    var bbF=shapeBBox();
+    var oL=touches.left?Math.max(0,s.x-bbF.minX):0,
+        oR=touches.right?Math.max(0,bbF.maxX-(s.x+s.w)):0,
+        oB=touches.back?Math.max(0,s.y-bbF.minY):0,
+        oFr=touches.front?Math.max(0,bbF.maxY-(s.y+s.d)):0;
+    eL+=oL; eR+=oR; eB+=oB; eF+=oFr;
+    if (oL+oR+oB+oFr>0.001)
+      formula+=" \u00b7 bounding box includes the curve bulging past the entered outline";
     cw=s.w+eL+eR; cd=s.d+eB+eF;
+    var faceShape=clipPolyRect(outlinePts(),s.x-oL,s.y-oB,s.x+s.w+oR,s.y+s.d+oFr)
+      .map(function(q){return [q[0]-s.x+eL,q[1]-s.y+eB];});
     rows.push({panel:"Face panel "+(i+1)+(S.backing==="wood-wrap"?" (wrap piece)":""),
       material:S.panels[i].material, qty:1, w:cw, d:cd, formula:formula, fabric:true,
-      grain:S.panels[i].grain||"", grainCtx:"face"});
+      grain:normGrain(S.panels[i].grain||"",S.panels[i].material), grainCtx:"face",
+      patterned:materialPatterned(S.panels[i].material), shapePts:faceShape});
   }
   if (wf.indexOf("front")>=0&&wf.indexOf("back")>=0&&
       wfProfile(S.edgeRadius.front,t).proj+wfProfile(S.edgeRadius.back,t).proj>S.dims.d)
@@ -1149,9 +1300,13 @@ function cutRows(){
       wfProfile(S.edgeRadius.left,t).proj+wfProfile(S.edgeRadius.right,t).proj>S.dims.w)
     flags.push("Left + right waterfall radii overlap \u2014 no flat top left between the curves. Check radii / width.");
   if (S.backing==="vinyl"){
+    var bbB=shapeBBox();
     rows.push({panel:"Bottom (material backing)", material:S.mainMaterial, qty:1,
-      w:S.dims.w+2*seam, d:footprintDepth()+2*seam, fabric:true,
-      grain:S.grainOther.bottom||"", grainCtx:"face",
+      w:bbB.w+2*seam, d:bbB.d+2*seam, fabric:true,
+      shapePts:outlinePts().map(function(q){
+        return [q[0]-bbB.minX+seam,q[1]-bbB.minY+seam]; }),
+      grain:normGrain(S.grainOther.bottom||"",S.mainMaterial), grainCtx:"face",
+      patterned:materialPatterned(S.mainMaterial),
       formula:"final "+fmtIn(S.dims.w)+" \u00d7 "+fmtIn(footprintDepth())+" + seam "+fmtIn(seam)+" all round"+
         (S.shape==="curve"?" \u00b7 depth includes the "+fmtIn(sagitta())+
           " curve bulge past the "+fmtIn(S.dims.d)+" chord":"")+
@@ -1215,7 +1370,8 @@ function cutRows(){
         seamNote=" + seam "+fmtIn(seam)+" at each end";
       rows.push({panel:pc.label, material:S.mainMaterial, qty:1,
         w:pc.stripLength, d:boxH, fabric:true,
-        grain:S.grainOther.boxing[pc.firstEdge]||"", grainCtx:"strip",
+        grain:normGrain(S.grainOther.boxing[pc.firstEdge]||"",S.mainMaterial), grainCtx:"strip",
+        patterned:materialPatterned(S.mainMaterial),
         formula:(pc.zipperPiece?"separate boxing for the zipper edge: "
           :S.boxing==="split"?"split at corners: "
           :pc.loop?"continuous \u2014 one strip all the way around: "
@@ -1260,7 +1416,8 @@ function cutRows(){
     if (S.weltWidth!=="" && isFinite(parseMeasure(S.weltWidth)) && parseMeasure(S.weltWidth)>0){
       rows.push({panel:"Welt strip (fabric)", material:S.mainMaterial, qty:1,
         w:weltLen, d:num(S.weltWidth,0), fabric:true,
-        grain:S.grainOther.welt||"", grainCtx:"strip",
+        grain:normGrain(S.grainOther.welt||"",S.mainMaterial), grainCtx:"strip",
+        patterned:materialPatterned(S.mainMaterial),
         formula:"length = welt edges "+fmtIn(weltLen)+", cut width "+fmtIn(num(S.weltWidth,0))+
           " (your number from Options)"});
     } else flags.push("Welt strip cut width is still TBD \u2014 your call, not assumed. Type your width on Options to figure the strip for this job.");
@@ -1322,7 +1479,10 @@ function cutRows(){
         " \u00b7 materials-list item only \u2014 doesn't change foam or cut dimensions"});
   }
   if (isBoard()){
-    rows.push({panel:"Board", material:"Board", qty:1, w:S.dims.w, d:footprintDepth(), fabric:false,
+    var bbBd=shapeBBox();
+    rows.push({panel:"Board", material:"Board", qty:1, w:bbBd.w, d:bbBd.d, fabric:false,
+      shapePts:outlinePts().map(function(q){
+        return [q[0]-bbBd.minX,q[1]-bbBd.minY]; }),
       formula:"final cushion footprint"+
         (S.shape==="curve"?" \u00b7 depth includes the "+fmtIn(sagitta())+
           " curve bulge past the "+fmtIn(S.dims.d)+" chord":"")+
@@ -1351,14 +1511,16 @@ function layoutMaterial(pieces, rollW){
     var orientations=grain
       ? [{w:turnedFixed?pc.d:pc.w, h:turnedFixed?pc.w:pc.d, turned:turnedFixed}]
       : [{w:pc.w,h:pc.d,turned:false},{w:pc.d,h:pc.w,turned:true}];
-    return {label:pc.shortPanel||pc.panel,origW:pc.w,origD:pc.d,grain:grain,orientations:orientations};
+    return {label:pc.shortPanel||pc.panel,origW:pc.w,origD:pc.d,grain:grain,
+      orientations:orientations,shapePts:pc.shapePts||null,patterned:!!pc.patterned};
   });
   function fits(it){
     return it.orientations.filter(function(o){return o.w<=rollW+0.001;});
   }
   function place(placed,it,x,y,o){
     var entry={label:it.label,x:x,y:y,w:o.w,h:o.h,turned:o.turned,
-      grain:it.grain,origW:it.origW,origD:it.origD};
+      grain:it.grain,origW:it.origW,origD:it.origD,shapePts:it.shapePts||null,
+      patterned:it.patterned};
     placed.push(entry);
     return entry;
   }
@@ -1530,8 +1692,24 @@ function layoutSvg(material, lay, rollW){
   var out='<svg viewBox="0 0 '+rollW+' '+L+'" role="img" aria-label="Layout of '+
     esc(material)+' on a '+fmtIn(rollW)+' roll, '+fmtIn(L)+' long">';
   lay.placed.forEach(function(pc,i){
+    var hasShape=pc.shapePts&&pc.shapePts.length>2;
     out+='<rect x="'+pc.x+'" y="'+pc.y+'" width="'+pc.w+'" height="'+pc.h+
-      '" fill="'+fills[i%fills.length]+'" stroke="var(--navy)" stroke-width="'+(fs/9)+'"/>';
+      '" fill="'+(hasShape?"none":fills[i%fills.length])+'" stroke="var(--navy)" stroke-width="'+(fs/9)+'"'+
+      (hasShape?' stroke-dasharray="'+(fs*0.45)+" "+(fs*0.3)+'" opacity="0.55"':"")+'/>';
+    if (hasShape){
+      /* true calculated shape (curve included) inside its bounding box;
+         spacing/yardage stay on the bounding box */
+      var dPath=pc.shapePts.map(function(q,j){
+        var lx,ly;
+        if (pc.grain==="S"){ lx=pc.origW-q[0]; ly=pc.origD-q[1]; }
+        else if (pc.grain==="W"){ lx=pc.origD-q[1]; ly=q[0]; }
+        else if (pc.turned){ lx=q[1]; ly=pc.origW-q[0]; }
+        else { lx=q[0]; ly=q[1]; }
+        return (j?"L":"M")+(pc.x+lx).toFixed(2)+","+(pc.y+ly).toFixed(2);
+      }).join(" ")+" Z";
+      out+='<path d="'+dPath+'" fill="'+fills[i%fills.length]+
+        '" stroke="var(--navy)" stroke-width="'+(fs/7)+'" stroke-linejoin="round"/>';
+    }
     /* keep the cushion prefix ("Seat · Face panel 1") on every piece */
     var name=pc.label, prefix="";
     var dot=name.indexOf(" · ");
@@ -1601,7 +1779,7 @@ function renderCut(){
       fmtIn(r.w)+(r.d!=null?" × "+fmtIn(r.d):" long"));
     html+="<tr><td><b>"+esc(r.panel)+"</b></td><td>"+esc(r.material)+"</td>"+
       "<td class='big'>"+size+(r.qty>1?" × "+r.qty:"")+"</td><td>"+
-      (r.fabric?esc(grainLabel(r.grain||"",r.grainCtx)):"—")+
+      (r.fabric?esc(grainLabel(r.grain||"",r.grainCtx,r.material)):"—")+
       "</td><td class='formula'>"+esc(r.formula)+"</td></tr>";
   });
   html+="</tbody></table>";
@@ -1827,7 +2005,7 @@ function addCushion(duplicate){
     /* New cushion inherits this one's options/materials, fresh shape. */
     c=deepMerge(JSON.parse(JSON.stringify(DEFAULT_STATE)),{});
     ["backing","seam","welt","staple","zipperSize","thickness","fabricWidth",
-     "mainMaterial","weltWidth","boxing","foamThickness","dacron","panels"]
+     "mainMaterial","weltWidth","boxing","foamThickness","dacron","panels","patternMaterials"]
       .forEach(function(k){ c[k]=JSON.parse(JSON.stringify(S[k])); });
     delete c.cushions; delete c.activeCushion; delete c.jobName;
     delete c.step; delete c.inCamera; c.camPhotoSrc="";
@@ -2035,7 +2213,7 @@ function cutListText(){
     var size=r.sizeText?r.sizeText:(r.w==null?"TBD":fmtIn(r.w)+(r.d!=null?" × "+fmtIn(r.d):" long"));
     lines.push("• "+r.panel+" — "+size+" — "+r.material+
       (r.qty>1?" × "+r.qty:"")+
-      (r.fabric?" · grain: "+grainLabel(r.grain||"",r.grainCtx):""));
+      (r.fabric?" · grain: "+grainLabel(r.grain||"",r.grainCtx,r.material):""));
     lines.push("    "+r.formula);
   });
   if (job.flags.length){
@@ -2215,8 +2393,20 @@ function renderDraw(){
       dimField("dimD","Final depth to apex (in)",S.dims.d)+
       dimField("dimApex","Apex position from left (in)",S.dims.apex)+
       dimField("dimAngle","Angle tool — left base angle (°)",la,1,
-        "Type an angle and the apex position follows.");
-    $("shapeNote").innerHTML="<b>Angle tool:</b> "+cornerAngles()+".";
+        "Type an angle and the apex position follows.")+
+      dimField("dimSlopeR","Curved slope radius (in, 0 = straight slope)",
+        S.dims.slopeRadius||0,1,
+        "Quarter-round style: one slope curves outward. 0 keeps both slopes straight.")+
+      '<div class="seg-row" id="slopeSideChips" role="group" aria-label="Curved slope side">'+
+      ["left","right"].map(function(side){
+        return '<button type="button" data-slope-side="'+side+'"'+
+          (S.dims.slopeSide===side?' class="on" aria-pressed="true"':' aria-pressed="false"')+
+          ">"+(side==="left"?"Left slope curves":"Right slope curves")+"</button>";
+      }).join("")+"</div>";
+    $("shapeNote").innerHTML="<b>Angle tool:</b> "+cornerAngles()+"."+
+      (slopeSagitta()>0?" Curved "+S.dims.slopeSide+" slope: R "+fmtIn(S.dims.slopeRadius)+
+        ", bulges "+fmtIn(slopeSagitta())+" out, arc "+fmtIn(edgeList()[S.dims.slopeSide==="left"?2:0].length)+
+        " long — drawing, cut list, and roll layout carry the curve.":"");
   } else {
     f=dimField("dimW","Final width (in)",S.dims.w)+
       dimField("dimD","Final depth to curve chord (in)",S.dims.d)+
@@ -2232,7 +2422,8 @@ function renderDraw(){
       ": "+esc({rect:"Rectangle",trap:"Trapezoid",tri:"Triangle",curve:"Curved front"}[pl.shape]||pl.shape)+
       " "+fmtIn(pl.w)+" × "+fmtIn(pl.d)+
       (pl.shape==="trap"?" · back "+fmtIn(pl.back):"")+
-      (pl.shape==="tri"?" · apex "+fmtIn(pl.apex)+" from left":"")+
+      (pl.shape==="tri"?" · apex "+fmtIn(pl.apex)+" from left"+
+        (pl.slopeRadius?" · curved "+(pl.slopeSide||"right")+" slope R "+fmtIn(pl.slopeRadius):""):"")+
       (pl.shape==="curve"?" · radius "+fmtIn(pl.radius):"")+
       " — photo estimates, verify each with a tape and adjust below.<br>"+
       $("shapeNote").innerHTML;
@@ -2246,6 +2437,10 @@ function renderDraw(){
   bind("dimBack",function(v){ if(v>0)S.dims.back=Math.min(v,S.dims.w); });
   bind("dimApex",function(v){ if(v>=0)S.dims.apex=Math.min(v,S.dims.w); });
   bind("dimR",function(v){ if(v>0)S.dims.radius=v; });
+  bind("dimSlopeR",function(v){ S.dims.slopeRadius=Math.max(v,0); });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-slope-side]"),function(b){
+    b.onclick=function(){ S.dims.slopeSide=b.getAttribute("data-slope-side"); renderDraw(); };
+  });
   bind("dimAngle",function(v){
     if(v<=5||v>=175) return;
     var inset=S.dims.d/Math.tan(v*Math.PI/180);
@@ -2258,7 +2453,9 @@ function refreshDraw(){
   $("drawCanvas").innerHTML=svgShape("draw");
   if (S.shape==="trap") $("shapeNote").innerHTML="<b>Angle tool:</b> "+cornerAngles()+
     ". Side edges are "+fmtIn(edgeList()[1].length)+" long — boxing follows that length.";
-  if (S.shape==="tri") $("shapeNote").innerHTML="<b>Angle tool:</b> "+cornerAngles()+".";
+  if (S.shape==="tri") $("shapeNote").innerHTML="<b>Angle tool:</b> "+cornerAngles()+"."+
+    (slopeSagitta()>0?" Curved "+S.dims.slopeSide+" slope: R "+fmtIn(S.dims.slopeRadius)+
+      ", bulges "+fmtIn(slopeSagitta())+" out.":"");
   if (S.shape==="curve") $("shapeNote").innerHTML="Curved front bulges "+fmtIn(sagitta())+
     " past the chord, so the footprint is "+fmtIn(footprintDepth())+
     " deep — face, bottom, and board depth all include the bulge. Curved edge is "+
@@ -2382,12 +2579,21 @@ function renderPanels(){
         }).join("")+"</div>"+
         '<label class="f">Material name</label>'+
         '<input type="text" data-mat="'+i+'" value="'+esc(S.panels[i].material)+'">'+
-        '<label class="f">Grain arrow \u2014 up-the-roll direction'+
-        "<small>Arrow = that side of the panel points up the roll. No arrow = direction doesn't matter.</small></label>"+
+        '<div class="chips" style="margin-top:8px"><button class="chip sm'+
+        (materialPatterned(S.panels[i].material)?" on":"")+'" data-pattern-panel="'+i+'">'+
+        (materialPatterned(S.panels[i].material)
+          ?"Patterned material \u2014 4 grain directions"
+          :"Patterned material? Off \u2014 up / across the roll only")+"</button></div>"+
+        '<label class="f">Grain direction'+
+        "<small>"+(materialPatterned(S.panels[i].material)
+          ?"Patterned: the arrow side points up the roll, all 4 directions distinct."
+          :"Plain material: grain runs up the roll or across the roll.")+
+        " No arrow = direction doesn't matter.</small></label>"+
         '<div class="chips" data-grain-panel="'+i+'">'+
-        [["","No arrow"],["N","\u2191 Back"],["S","\u2193 Front"],["W","\u2190 Left"],["E","\u2192 Right"]]
+        grainOptions("face",S.panels[i].material)
           .map(function(o){
-            return '<button class="chip sm'+((S.panels[i].grain||"")===o[0]?" on":"")+
+            return '<button class="chip sm'+
+              (normGrain(S.panels[i].grain||"",S.panels[i].material)===o[0]?" on":"")+
               '" data-dir="'+o[0]+'">'+o[1]+"</button>";
           }).join("")+"</div></div>";
     })(i);
@@ -2405,6 +2611,16 @@ function renderPanels(){
   });
   Array.prototype.forEach.call($("panelRows").querySelectorAll("[data-mat]"),function(inp){
     inp.oninput=function(){ S.panels[parseInt(inp.getAttribute("data-mat"),10)].material=inp.value; };
+  });
+  Array.prototype.forEach.call($("panelRows").querySelectorAll("[data-pattern-panel]"),function(b){
+    b.onclick=function(){
+      var i=parseInt(b.getAttribute("data-pattern-panel"),10);
+      var name=S.panels[i].material;
+      if (!S.patternMaterials) S.patternMaterials={};
+      if (S.patternMaterials[name]) delete S.patternMaterials[name];
+      else S.patternMaterials[name]=true;
+      renderPanels();
+    };
   });
   Array.prototype.forEach.call($("panelRows").querySelectorAll("[data-grain-panel] .chip"),function(b){
     b.onclick=function(){
@@ -2440,19 +2656,31 @@ function setGrainOther(key,dir){
 function renderGrainOther(){
   var list=grainOtherPieces();
   if (!list.length){ $("grainOther").innerHTML=""; return; }
-  $("grainOther").innerHTML="<h3>Grain arrows \u2014 other pieces</h3>"+
-    '<p style="color:var(--muted)">Same rule: arrow points up the roll, no arrow = direction '+
-    "doesn't matter. Boxing / welt arrows run along or across the strip.</p>"+
+  $("grainOther").innerHTML="<h3>Grain \u2014 other pieces ("+esc(S.mainMaterial)+")</h3>"+
+    '<p style="color:var(--muted)">Same rule: plain material is up the roll or across the roll; '+
+    "patterned opens all 4 directions. No arrow = direction doesn't matter.</p>"+
+    '<div class="chips" style="margin-bottom:10px"><button class="chip sm'+
+    (materialPatterned(S.mainMaterial)?" on":"")+'" data-pattern-main="1">'+
+    (materialPatterned(S.mainMaterial)
+      ?"Patterned material \u2014 4 grain directions"
+      :"Patterned material? Off \u2014 up / across the roll only")+"</button></div>"+
     list.map(function(pc){
-      var opts=pc.ctx==="face"
-        ? [["","No arrow"],["N","\u2191 Back"],["S","\u2193 Front"],["W","\u2190 Left"],["E","\u2192 Right"]]
-        : [["","No arrow"],["E","\u2192 Along"],["W","\u2190 Along"],["N","\u2191 Across"],["S","\u2193 Across"]];
+      var opts=grainOptions(pc.ctx,S.mainMaterial);
       return '<div class="grain-row"><b>'+esc(pc.label)+'</b><div class="chips" data-grain-other="'+pc.key+'">'+
         opts.map(function(o){
-          return '<button class="chip sm'+(getGrainOther(pc.key)===o[0]?" on":"")+
+          return '<button class="chip sm'+
+            (normGrain(getGrainOther(pc.key),S.mainMaterial)===o[0]?" on":"")+
             '" data-dir="'+o[0]+'">'+o[1]+"</button>";
         }).join("")+"</div></div>";
     }).join("");
+  Array.prototype.forEach.call($("grainOther").querySelectorAll("[data-pattern-main]"),function(b){
+    b.onclick=function(){
+      if (!S.patternMaterials) S.patternMaterials={};
+      if (S.patternMaterials[S.mainMaterial]) delete S.patternMaterials[S.mainMaterial];
+      else S.patternMaterials[S.mainMaterial]=true;
+      renderPanels();
+    };
+  });
   Array.prototype.forEach.call($("grainOther").querySelectorAll("[data-grain-other] .chip"),function(b){
     b.onclick=function(){
       setGrainOther(b.parentNode.getAttribute("data-grain-other"),b.getAttribute("data-dir")||"");
@@ -2514,11 +2742,11 @@ function summaryLines(){
       (S.shape==="curve"?" (depth incl. curve bulge)":""):""));
   var grainBits=[];
   S.panels.slice(0,panelCount()).forEach(function(p,i){
-    if (p.grain) grainBits.push("Panel "+(i+1)+" "+grainLabel(p.grain,"face").replace(" \u2014 points up the roll",""));
+    if (p.grain) grainBits.push("Panel "+(i+1)+" "+grainLabel(p.grain,"face",p.material).replace(" \u2014 patterned, points up the roll"," (patterned)"));
   });
   grainOtherPieces().forEach(function(pc){
     var g=getGrainOther(pc.key);
-    if (g) grainBits.push(pc.label+" "+grainLabel(g,pc.ctx).replace(" \u2014 points up the roll",""));
+    if (g) grainBits.push(pc.label+" "+grainLabel(g,pc.ctx,S.mainMaterial).replace(" \u2014 patterned, points up the roll"," (patterned)"));
   });
   lines.push(grainBits.length
     ? "Grain arrows (point up the roll): "+grainBits.join(", ")+" \u00b7 pieces with no arrow may turn"
@@ -2712,11 +2940,28 @@ function camDerivedShape(){
     out.apex=Math.min(Math.max(top[0]-est.bbox.minX,0),out.w);
     if (est.radius){
       out.radius=est.radius.R;
-      notes.push("Edge "+(S.cam.curveSeg+1)+" is marked curved (radius ≈ "+
-        fmtIn(est.radius.R)+", bulge ≈ "+fmtIn(est.radius.sagitta)+
-        "). Loaded as a triangle so the straight edges and corner angles stay "+
-        "true — the slope is figured straight on the cut list, so check that "+
-        "edge against the tape.");
+      /* which slope is curved: curve edge endpoints vs apex/base corners */
+      var ti=est.pts.indexOf(top);
+      var others=[0,1,2].filter(function(k){return k!==ti;});
+      var rightI=est.pts[others[0]][0]>est.pts[others[1]][0]?others[0]:others[1];
+      var leftI=rightI===others[0]?others[1]:others[0];
+      var ca=S.cam.curveSeg, cb=(S.cam.curveSeg+1)%3;
+      var ends=[ca,cb];
+      if (ends.indexOf(ti)>=0&&ends.indexOf(rightI)>=0) out.slopeSide="right";
+      else if (ends.indexOf(ti)>=0&&ends.indexOf(leftI)>=0) out.slopeSide="left";
+      if (out.slopeSide){
+        out.slopeRadius=est.radius.R;
+        notes.push("Edge "+(S.cam.curveSeg+1)+" is the curved "+
+          out.slopeSide+" slope (radius ≈ "+fmtIn(est.radius.R)+
+          ", bulge ≈ "+fmtIn(est.radius.sagitta)+
+          ") — loaded as a triangle with that slope curved, so the drawing, "+
+          "cut list, and roll layout all carry the curve. Check the radius "+
+          "against the tape on Draw.");
+      } else {
+        notes.push("Edge "+(S.cam.curveSeg+1)+" is marked curved (radius ≈ "+
+          fmtIn(est.radius.R)+") but it's the base edge — loaded as a plain "+
+          "triangle; check that edge against the tape.");
+      }
     }
   } else if (est.radius){
     out.shape="curve"; out.w=est.radius.chord;
@@ -3204,7 +3449,8 @@ function renderCamera(){
       var shapeLabel={rect:"Rectangle",trap:"Trapezoid",tri:"Triangle",curve:"Curved front"}[der.shape];
       p+="<p><b>"+shapeLabel+"</b> · ≈ "+fmtIn(der.w)+" wide × "+fmtIn(der.d)+" deep"+
         (der.shape==="trap"?" · back ≈ "+fmtIn(der.back):"")+
-        (der.shape==="tri"?" · apex ≈ "+fmtIn(der.apex)+" from the left":"")+
+        (der.shape==="tri"?" · apex ≈ "+fmtIn(der.apex)+" from the left"+
+          (der.slopeRadius?" · curved "+der.slopeSide+" slope R ≈ "+fmtIn(der.slopeRadius):""):"")+
         (der.shape==="curve"?" · front radius ≈ "+fmtIn(der.radius):"")+
         " <b>(estimates — verify each one with a tape on the Draw step)</b>.</p>"+
         (der.est.seam
@@ -3357,6 +3603,9 @@ function useCamShape(){
   if (der.shape==="trap") S.dims.back=Math.min(Math.max(round16(der.back),1),S.dims.w);
   if (der.shape==="tri") S.dims.apex=Math.min(Math.max(round16(der.apex),0),S.dims.w);
   if (der.shape==="curve") S.dims.radius=Math.max(Math.round(der.radius*2)/2,S.dims.w/2+0.5);
+  S.dims.slopeRadius=(der.shape==="tri"&&der.slopeRadius)
+    ? Math.max(Math.round(der.slopeRadius*2)/2,1) : 0;
+  if (der.slopeSide) S.dims.slopeSide=der.slopeSide;
   var seam=der.est.seam;
   if (seam){
     var seamVal=S.cam.panelVerified?num(S.cam.panelVerify,seam.auto):seam.auto;
@@ -3369,7 +3618,8 @@ function useCamShape(){
     S.split="single"; S.photoPanels=null;
   }
   S.photoLoaded={shape:der.shape,w:S.dims.w,d:S.dims.d,back:S.dims.back,
-    apex:S.dims.apex,radius:S.dims.radius,split:S.split,splitPct:S.splitPct,
+    apex:S.dims.apex,radius:S.dims.radius,slopeRadius:S.dims.slopeRadius,
+    slopeSide:S.dims.slopeSide,split:S.split,splitPct:S.splitPct,
     cushion:cushionLabel(S.activeCushion,S)};
   stopLiveCamera();
   storeActiveCushion();
