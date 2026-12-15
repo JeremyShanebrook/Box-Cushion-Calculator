@@ -2583,16 +2583,17 @@ function renderBoxingMode(){
 }
 function renderPanels(){
   $("panelPhotoNote").innerHTML=S.photoPanels
-    ? '<div class="'+(S.photoPanels.verified?"ok":"warn")+'">Panels pulled in from the photo: seam '+
-      "auto-dimensioned at \u2248 "+fmtIn(S.photoPanels.autoSeam)+" from the "+
-      (S.photoPanels.fromEdge||"left")+" edge (photo estimate)"+
-      (S.photoPanels.verified
-        ? " — verified by your measurement of "+fmtIn(S.photoPanels.seam)+" from the left edge."+
-          (Math.abs(S.photoPanels.seam-S.photoPanels.autoSeam)>0.01
-            ? " Split adjusted to your measurement." : " Matched the photo estimate.")
-        : " — <b>not verified yet</b>. Measure from the "+(S.photoPanels.fromEdge||"left")+
-          " edge to the seam and check it in the camera flow.")+
-      "</div>"
+    ? (S.photoPanels.lines
+      ? '<div class="ok">Panels pulled in from the photo: '+S.photoPanels.lines+
+        " panel line(s) \u2192 "+(S.photoPanels.lines+1)+" panels"+
+        ((S.photoPanels.detail||[]).map(function(dl,i){
+          return "<br>Line "+(i+1)+": "+dl.angle+"°"+
+            (dl.curve?", curved (bulge "+fmtIn(Math.abs(dl.bulge))+")":"")+
+            (dl.auto?" (auto-detected)":"");
+        }).join(""))+
+        "<br>Cut sizes use each line's midpoint position — verify against the cushion.</div>"
+      : '<div class="warn">Panels pulled in from the photo: seam auto-dimensioned at \u2248 '+
+        fmtIn(S.photoPanels.autoSeam||0)+" from the left edge (photo estimate, not verified).</div>")
     : "";
   Array.prototype.forEach.call($("splitTools").children,function(b){
     b.classList.toggle("on",b.getAttribute("data-split")===S.split); });
@@ -2760,9 +2761,9 @@ function summaryLines(){
   }
   lines.push("Face: "+panelCount()+" panel"+(panelCount()>1?"s":"")+" — "+
     S.panels.slice(0,panelCount()).map(function(p){return p.material;}).join(" / ")+
-    (S.photoPanels?" (from photo, seam "+(S.photoPanels.verified?"":"\u2248 ")+
-      fmtIn(S.photoPanels.seam)+" from the "+(S.photoPanels.fromEdge||"left")+" edge, "+
-      (S.photoPanels.verified?"verified by measurement":"not verified")+")":""));
+    (S.photoPanels?(S.photoPanels.lines
+      ? " (from photo, "+S.photoPanels.lines+" panel line(s))"
+      : " (from photo, seam \u2248 "+fmtIn(S.photoPanels.autoSeam||0)+" from the left edge)"):""));
   var blankDims=blankSheetDims();
   lines.push("Foam "+fmtIn(S.foamThickness)+" thick, "+
     (S.dacron==="yes"
@@ -3192,13 +3193,21 @@ function camDerivedShape(){
     function avgLens(list){
       return list.length?list.reduce(function(a,g){return a+g.len;},0)/list.length:0;
     }
+    function pairValue(list){
+      /* a side Jeremy entered wins outright — never average it away
+         against a still-skewed opposite side */
+      var entered=list.filter(function(g){return est.entered.lens[g.i];})
+        .map(function(g){return est.entered.lens[g.i];});
+      if (entered.length)
+        return entered.reduce(function(a,v){return a+v;},0)/entered.length;
+      return avgLens(list);
+    }
     if (est.pts.length===4&&hs2.length===2&&vs2.length===2){
-      /* rectangle/trapezoid: average opposite sides so one skewed trace
-         side doesn't throw the whole cushion off */
-      var wAvg=avgLens(hs2), dAvg=avgLens(vs2);
+      var wAvg=pairValue(hs2), dAvg=pairValue(vs2);
       if (Math.abs(hs2[0].len-hs2[1].len)/Math.max(wAvg,1)>0.04){
         out.shape="trap";
-        out.w=front?front.len:wAvg; out.back=back?back.len:wAvg; out.d=dAvg;
+        out.w=front?(est.entered.lens[front.i]||front.len):wAvg;
+        out.back=back?(est.entered.lens[back.i]||back.len):wAvg; out.d=dAvg;
       } else {
         out.shape="rect"; out.w=wAvg; out.d=dAvg;
       }
@@ -3724,12 +3733,22 @@ function openCamValueEditor(kind,idx,current,qx,qy){
   box.style.top=Math.min(92,Math.max(8,qy/S.camImgH*100))+"%";
   var label=kind==="len"?"Side "+(idx+1)+" (in)":
     kind==="angle"?"Corner "+(idx+1)+" (°)":"Panel line "+(idx+1)+" angle (°)";
+  var fracBtns=kind==="len"
+    ? '<div style="display:flex;gap:4px;flex-wrap:wrap;max-width:230px">'+
+      [["⅛"," 1/8"],["¼"," 1/4"],["⅜"," 3/8"],["½"," 1/2"],["⅝"," 5/8"],
+       ["¾"," 3/4"],["⅞"," 7/8"]].map(function(f){
+        return '<button type="button" data-cam-frac="'+f[1]+'" style="padding:8px 10px;'+
+          'border-radius:8px;border:2px solid var(--line);background:var(--card);'+
+          'font-weight:800">'+f[0]+"</button>";
+      }).join("")+"</div>"
+    : "";
   box.innerHTML='<label style="font-weight:700;font-size:.85rem;white-space:nowrap">'+label+"</label>"+
     '<input type="text" id="camValueInput" inputmode="decimal" autocomplete="off" '+
     'style="width:92px;font-size:1.15rem;padding:8px;border-radius:8px;border:2px solid var(--line)" '+
     'value="'+esc(current)+'">'+
     '<button type="button" id="camValueSave" style="font-weight:800;padding:10px 12px;'+
-    'border-radius:8px;border:2px solid var(--navy);background:var(--navy);color:#fff">Save</button>';
+    'border-radius:8px;border:2px solid var(--navy);background:var(--navy);color:#fff">Save</button>'+
+    fracBtns;
   wrap.appendChild(box);
   var inp=$("camValueInput");
   inp.focus(); inp.select();
@@ -3756,6 +3775,14 @@ function openCamValueEditor(kind,idx,current,qx,qy){
     renderCamera();
   }
   $("camValueSave").onclick=commit;
+  Array.prototype.forEach.call(box.querySelectorAll("[data-cam-frac]"),function(b){
+    b.onmousedown=function(e){ e.preventDefault(); };
+    b.onclick=function(){
+      var base=inp.value.trim().replace(/\s*\d+\/\d+$/,"").replace(/[¼½¾⅛⅜⅝⅞]$/,"");
+      inp.value=(base||"0")+b.getAttribute("data-cam-frac");
+      inp.focus();
+    };
+  });
   inp.onkeydown=function(e){
     if (e.key==="Enter"){ e.preventDefault(); commit(); }
     if (e.key==="Escape"){ closeCamValueEditor(); }
@@ -4196,11 +4223,23 @@ function useCamShape(){
       var total=dir==="v"?bb.w:bb.d, start=dir==="v"?bb.minX:bb.minY;
       return Math.min(95,Math.max(5,(mid-start)/Math.max(total,0.001)*100));
     }).sort(function(a,b){return a-b;});
+    var lineDetail=lines.map(function(l){
+      var ang=Math.atan2(l.b[1]-l.a[1],l.b[0]-l.a[0])*180/Math.PI;
+      if (ang<0) ang+=180;
+      var bulgeOff=0;
+      if (l.curve&&l.bulge){
+        var vx=l.b[0]-l.a[0],vy=l.b[1]-l.a[1];
+        bulgeOff=((l.bulge[0]-l.a[0])*vy-(l.bulge[1]-l.a[1])*vx)/
+          Math.max(Math.hypot(vx,vy),0.001);
+      }
+      return {angle:Math.round(ang),curve:!!l.curve,
+        bulge:Math.round(bulgeOff*16)/16,auto:!!l.auto};
+    });
     S.split="custom";
-    S.splitCustom={dir:dir,pcts:pcts};
+    S.splitCustom={dir:dir,pcts:pcts,lines:lineDetail};
     S.splitPct=Math.round(pcts[0]);
     $("splitPct").value=S.splitPct;
-    S.photoPanels={lines:lines.length,dir:dir,pcts:pcts};
+    S.photoPanels={lines:lines.length,dir:dir,pcts:pcts,detail:lineDetail};
     while (S.panels.length<pcts.length+1)
       S.panels.push(JSON.parse(JSON.stringify(S.panels[S.panels.length-1])));
   } else if (der.est.seam){
