@@ -359,7 +359,7 @@ $("cushionName").oninput=function(){
         <div>
           <div id="dimFields"></div>
           <div class="note" id="shapeNote"></div>
-          <button class="btn wide" id="openCamera">📷 Or start from a photo of the cushion / board →</button>
+          <button class="btn primary wide" id="openCamera">📷 Start from a photo of the cushion / board →</button>
           <p style="color:var(--muted);font-size:.92rem">Camera flow: take or pick a photo → tap around the
           outline to trace it → pick a known edge and enter its dimension to set the scale → other edges,
           angles, and any curve radius are estimated from the trace → face panel seams are pulled in from
@@ -625,7 +625,7 @@ var S = {
   boxing: "continuous",
   foamThickness: 4, dacron: "yes",
   selEdge: "front",
-  split: "single", splitPct: 50,
+  split: "single", splitPct: 50, splitCustom: null,
   panels: [
     { color: "#1f4a73", colorName: "Navy", material: "Face — Navy vinyl", grain: "N" },
     { color: "#8a3324", colorName: "Burgundy", material: "Face — Burgundy vinyl", grain: "" },
@@ -645,7 +645,7 @@ var S = {
   cam: { mode: "trace", points: [], closed: true, curveSeg: -1, bulge: null, seamPts: [],
          knownSeg: -1, secondSeg: -1, knownLen: "", secondLen: "", angle: 90,
          useSecond: false, corrected: false, panelVerify: "", panelVerified: false,
-         photoName: "" },
+         enteredLens: {}, enteredAngles: {}, panelLines: [], photoName: "" },
   photoPanels: null,
   photoLoaded: null,
   /* Multi-cushion job: cushions[] holds a snapshot per cushion (options,
@@ -1110,12 +1110,28 @@ function cornerAngles(){
 }
 
 /* ---------- panels ---------- */
-function panelCount(){ return S.split==="single"?1:(S.split==="v3"?3:2); }
+function panelCount(){
+  if (S.split==="custom"&&S.splitCustom) return S.splitCustom.pcts.length+1;
+  return S.split==="single"?1:(S.split==="v3"?3:2);
+}
+function customStrips(total){
+  var cuts=[0].concat(S.splitCustom.pcts.slice().sort(function(a,b){return a-b;}))
+    .concat([100]);
+  var out=[];
+  for(var i=0;i<cuts.length-1;i++)
+    out.push({start:total*cuts[i]/100,size:total*(cuts[i+1]-cuts[i])/100});
+  return out;
+}
 function panelRects(){
   var w=S.dims.w, d=S.dims.d+(S.shape==="curve"?sagitta():0), p=S.splitPct/100;
   if (S.split==="v2") return [{x:0,y:0,w:w*p,h:d},{x:w*p,y:0,w:w*(1-p),h:d}];
   if (S.split==="h2") return [{x:0,y:0,w:w,h:d*p},{x:0,y:d*p,w:w,h:d*(1-p)}];
   if (S.split==="v3") return [{x:0,y:0,w:w/3,h:d},{x:w/3,y:0,w:w/3,h:d},{x:2*w/3,y:0,w:w/3,h:d}];
+  if (S.split==="custom"&&S.splitCustom){
+    return S.splitCustom.dir==="v"
+      ? customStrips(w).map(function(t){return {x:t.start,y:0,w:t.size,h:d};})
+      : customStrips(d).map(function(t){return {x:0,y:t.start,w:w,h:t.size};});
+  }
   return [{x:0,y:0,w:w,h:d}];
 }
 function panelFinalSizes(){
@@ -1127,6 +1143,14 @@ function panelFinalSizes(){
   if (S.split==="v2") return [{x:0,y:0,w:w*p,d:full},{x:w*p,y:0,w:w*(1-p),d:full}];
   if (S.split==="h2") return [{x:0,y:0,w:w,d:d*p},{x:0,y:d*p,w:w,d:d*(1-p)+bulge}];
   if (S.split==="v3") return [{x:0,y:0,w:w/3,d:full},{x:w/3,y:0,w:w/3,d:full},{x:2*w/3,y:0,w:w/3,d:full}];
+  if (S.split==="custom"&&S.splitCustom){
+    if (S.splitCustom.dir==="v")
+      return customStrips(w).map(function(t){return {x:t.start,y:0,w:t.size,d:full};});
+    var strips=customStrips(d);
+    return strips.map(function(t,i){
+      return {x:0,y:t.start,w:w,d:t.size+(i===strips.length-1?bulge:0)};
+    });
+  }
   return [{x:0,y:0,w:w,d:full}];
 }
 
@@ -2559,16 +2583,17 @@ function renderBoxingMode(){
 }
 function renderPanels(){
   $("panelPhotoNote").innerHTML=S.photoPanels
-    ? '<div class="'+(S.photoPanels.verified?"ok":"warn")+'">Panels pulled in from the photo: seam '+
-      "auto-dimensioned at \u2248 "+fmtIn(S.photoPanels.autoSeam)+" from the "+
-      (S.photoPanels.fromEdge||"left")+" edge (photo estimate)"+
-      (S.photoPanels.verified
-        ? " — verified by your measurement of "+fmtIn(S.photoPanels.seam)+" from the left edge."+
-          (Math.abs(S.photoPanels.seam-S.photoPanels.autoSeam)>0.01
-            ? " Split adjusted to your measurement." : " Matched the photo estimate.")
-        : " — <b>not verified yet</b>. Measure from the "+(S.photoPanels.fromEdge||"left")+
-          " edge to the seam and check it in the camera flow.")+
-      "</div>"
+    ? (S.photoPanels.lines
+      ? '<div class="ok">Panels pulled in from the photo: '+S.photoPanels.lines+
+        " panel line(s) \u2192 "+(S.photoPanels.lines+1)+" panels"+
+        ((S.photoPanels.detail||[]).map(function(dl,i){
+          return "<br>Line "+(i+1)+": "+dl.angle+"°"+
+            (dl.curve?", curved (bulge "+fmtIn(Math.abs(dl.bulge))+")":"")+
+            (dl.auto?" (auto-detected)":"");
+        }).join(""))+
+        "<br>Cut sizes use each line's midpoint position — verify against the cushion.</div>"
+      : '<div class="warn">Panels pulled in from the photo: seam auto-dimensioned at \u2248 '+
+        fmtIn(S.photoPanels.autoSeam||0)+" from the left edge (photo estimate, not verified).</div>")
     : "";
   Array.prototype.forEach.call($("splitTools").children,function(b){
     b.classList.toggle("on",b.getAttribute("data-split")===S.split); });
@@ -2736,9 +2761,9 @@ function summaryLines(){
   }
   lines.push("Face: "+panelCount()+" panel"+(panelCount()>1?"s":"")+" — "+
     S.panels.slice(0,panelCount()).map(function(p){return p.material;}).join(" / ")+
-    (S.photoPanels?" (from photo, seam "+(S.photoPanels.verified?"":"\u2248 ")+
-      fmtIn(S.photoPanels.seam)+" from the "+(S.photoPanels.fromEdge||"left")+" edge, "+
-      (S.photoPanels.verified?"verified by measurement":"not verified")+")":""));
+    (S.photoPanels?(S.photoPanels.lines
+      ? " (from photo, "+S.photoPanels.lines+" panel line(s))"
+      : " (from photo, seam \u2248 "+fmtIn(S.photoPanels.autoSeam||0)+" from the left edge)"):""));
   var blankDims=blankSheetDims();
   lines.push("Foam "+fmtIn(S.foamThickness)+" thick, "+
     (S.dacron==="yes"
@@ -2776,8 +2801,8 @@ function renderReview(){
    One known edge sets a uniform scale. An optional second known edge plus
    the known angle between the two edges drives an affine rectification
    (perspective compensation) of the traced points before estimating. */
-var CAM_STEPS=["1 · Photo","2 · Trace outline","3 · Known edge",
-  "4 · Second edge + angle (optional)","5 · Face panels","6 · Confirm"];
+var CAM_STEPS=["1 · Photo + trace","2 · Lengths + angles",
+  "3 · Face panels","4 · Confirm"];
 var camStream=null, camMsg="", camDrag=null;
 /* Undo/redo for every trace edit (points, sides, curve, seam, selections,
    drags) so a misclick is never permanent. In-memory only. */
@@ -2786,11 +2811,13 @@ function camSnapshot(){
   return JSON.parse(JSON.stringify({points:S.cam.points,seamPts:S.cam.seamPts,
     bulge:S.cam.bulge,curveSeg:S.cam.curveSeg,knownSeg:S.cam.knownSeg,
     secondSeg:S.cam.secondSeg,useSecond:S.cam.useSecond,closed:S.cam.closed,
-    panelVerified:S.cam.panelVerified}));
+    panelVerified:S.cam.panelVerified,enteredLens:S.cam.enteredLens||{},
+    enteredAngles:S.cam.enteredAngles||{},panelLines:S.cam.panelLines||[]}));
 }
 function camRestore(snap){
   ["points","seamPts","bulge","curveSeg","knownSeg","secondSeg","useSecond",
-   "closed","panelVerified"].forEach(function(k){ S.cam[k]=snap[k]; });
+   "closed","panelVerified","enteredLens","enteredAngles","panelLines"]
+    .forEach(function(k){ if (snap[k]!==undefined) S.cam[k]=snap[k]; });
 }
 function pushCamHistory(snap){
   camHistory.push(snap||camSnapshot());
@@ -2875,58 +2902,169 @@ function ensureCamSelections(){
   }
   if (S.cam.curveSeg>=segs.length) S.cam.curveSeg=-1;
 }
-function camTransform(){
-  var pts=S.cam.points, segs=camSegs();
-  var knownLen=num(S.cam.knownLen,0);
-  if (pts.length<3||S.cam.knownSeg<0||S.cam.knownSeg>=segs.length||knownLen<=0) return null;
-  var kseg=segs[S.cam.knownSeg];
-  if (kseg.lenPx<1) return null;
-  var origin=pts[0];
-  var useSecond=S.cam.useSecond&&S.cam.secondSeg>=0&&S.cam.secondSeg<segs.length&&
-    S.cam.secondSeg!==S.cam.knownSeg&&num(S.cam.secondLen,0)>0&&
-    num(S.cam.angle,0)>5&&num(S.cam.angle,0)<175;
-  var convert;
-  if (useSecond){
-    var a=[kseg.b[0]-kseg.a[0],kseg.b[1]-kseg.a[1]];
-    var sseg=segs[S.cam.secondSeg];
-    var b=[sseg.b[0]-sseg.a[0],sseg.b[1]-sseg.a[1]];
-    var det=a[0]*b[1]-a[1]*b[0];
-    if (Math.abs(det)<1) useSecond=false;
-    else {
-      var ua=[a[0]/Math.hypot(a[0],a[1]),a[1]/Math.hypot(a[0],a[1])];
-      var sign=(a[0]*b[1]-a[1]*b[0])>=0?1:-1;
-      var th=sign*num(S.cam.angle,90)*Math.PI/180;
-      var ub=[ua[0]*Math.cos(th)-ua[1]*Math.sin(th),
-              ua[0]*Math.sin(th)+ua[1]*Math.cos(th)];
-      var A=[ua[0]*knownLen,ua[1]*knownLen];
-      var B=[ub[0]*num(S.cam.secondLen,0),ub[1]*num(S.cam.secondLen,0)];
-      convert=function(q){
-        var px=q[0]-origin[0], py=q[1]-origin[1];
-        var alpha=(px*b[1]-py*b[0])/det, beta=(a[0]*py-a[1]*px)/det;
-        return [alpha*A[0]+beta*B[0],alpha*A[1]+beta*B[1]];
-      };
+/* Solver: the user taps any side length / corner angle on the photo and
+   types the real value. Entered values are constraints; the traced polygon
+   is relaxed (least squares) to honour them while staying near the trace,
+   so entering 2 sides + 2 angles figures out the rest. No known/second
+   selection any more. */
+function camEntered(){
+  if (!S.cam.enteredLens) S.cam.enteredLens={};
+  if (!S.cam.enteredAngles) S.cam.enteredAngles={};
+  /* migrate old known/second entries */
+  if (!Object.keys(S.cam.enteredLens).length){
+    if (S.cam.knownSeg>=0&&num(S.cam.knownLen,0)>0)
+      S.cam.enteredLens[S.cam.knownSeg]=num(S.cam.knownLen,0);
+    if (S.cam.useSecond&&S.cam.secondSeg>=0&&num(S.cam.secondLen,0)>0)
+      S.cam.enteredLens[S.cam.secondSeg]=num(S.cam.secondLen,0);
+  }
+  return {lens:S.cam.enteredLens,angles:S.cam.enteredAngles};
+}
+function polyAngles(pts){
+  var n=pts.length;
+  return pts.map(function(q,i){
+    var prev=pts[(i+n-1)%n], next=pts[(i+1)%n];
+    var v1=[prev[0]-q[0],prev[1]-q[1]], v2=[next[0]-q[0],next[1]-q[1]];
+    var d=Math.hypot(v1[0],v1[1])*Math.hypot(v2[0],v2[1]);
+    if (!d) return NaN;
+    return Math.acos(Math.min(1,Math.max(-1,(v1[0]*v2[0]+v1[1]*v2[1])/d)))*180/Math.PI;
+  });
+}
+function camSolve(){
+  var trace=S.cam.points, n=trace.length;
+  if (n<3) return null;
+  var ent=camEntered();
+  var lenKeys=Object.keys(ent.lens).filter(function(k){return +k<n&&ent.lens[k]>0;});
+  if (!lenKeys.length) return null;
+  /* initial scale from first entered length */
+  var k0=+lenKeys[0];
+  var traceLen=Math.hypot(trace[(k0+1)%n][0]-trace[k0][0],
+                          trace[(k0+1)%n][1]-trace[k0][1])||1;
+  var scale=ent.lens[k0]/traceLen;
+  var init=trace.map(function(q){return [q[0]*scale,q[1]*scale];});
+  var x=[]; init.forEach(function(q){x.push(q[0],q[1]);});
+  var span=Math.max.apply(null,init.map(function(q){return q[0];}))-
+           Math.min.apply(null,init.map(function(q){return q[0];}))||1;
+  function residuals(v){
+    var pts=[],i;
+    for(i=0;i<n;i++) pts.push([v[2*i],v[2*i+1]]);
+    var r=[];
+    lenKeys.forEach(function(k){
+      var i=+k, t=ent.lens[k];
+      var d=Math.hypot(pts[(i+1)%n][0]-pts[i][0],pts[(i+1)%n][1]-pts[i][1]);
+      r.push(20*(d-t)/Math.max(t,1));
+    });
+    var angs=polyAngles(pts);
+    Object.keys(ent.angles).forEach(function(k){
+      var i=+k; if (i>=n||!(ent.angles[k]>0)) return;
+      r.push(0.35*(angs[i]-ent.angles[k]));
+    });
+    for(i=0;i<n;i++){
+      r.push(0.03*(pts[i][0]-init[i][0])/Math.max(span,1)*10);
+      r.push(0.03*(pts[i][1]-init[i][1])/Math.max(span,1)*10);
     }
+    return r;
   }
-  if (!useSecond){
-    var scale=knownLen/kseg.lenPx;
-    convert=function(q){ return [(q[0]-origin[0])*scale,(q[1]-origin[1])*scale]; };
+  /* Gauss-Newton with numeric Jacobian + damping; n is tiny */
+  var eps=span*0.0004, iter,t2,i2,j2;
+  for(iter=0;iter<80;iter++){
+    var r0=residuals(x), m2=x.length;
+    var J=[];
+    for(j2=0;j2<m2;j2++){
+      var old=x[j2]; x[j2]=old+eps;
+      var r1=residuals(x); x[j2]=old;
+      J.push(r1.map(function(val,k){return (val-r0[k])/eps;}));
+    }
+    /* normal equations (J^T J + lam I) dx = -J^T r ; J stored per-variable */
+    var A=[],b=[];
+    for(i2=0;i2<m2;i2++){
+      A.push([]); var bi=0;
+      for(j2=0;j2<m2;j2++){
+        var sum=0;
+        for(t2=0;t2<r0.length;t2++) sum+=J[i2][t2]*J[j2][t2];
+        A[i2].push(sum+(i2===j2?1e-7:0));
+      }
+      for(t2=0;t2<r0.length;t2++) bi-=J[i2][t2]*r0[t2];
+      b.push(bi);
+    }
+    /* Gaussian elimination */
+    for(var c=0;c<m2;c++){
+      var piv=c;
+      for(var r3=c+1;r3<m2;r3++) if (Math.abs(A[r3][c])>Math.abs(A[piv][c])) piv=r3;
+      var tmpA=A[c];A[c]=A[piv];A[piv]=tmpA;
+      var tmpB=b[c];b[c]=b[piv];b[piv]=tmpB;
+      var d=A[c][c]||1e-12;
+      for(var r4=0;r4<m2;r4++){
+        if (r4===c) continue;
+        var f=A[r4][c]/d;
+        for(var j3=c;j3<m2;j3++) A[r4][j3]-=f*A[c][j3];
+        b[r4]-=f*b[c];
+      }
+    }
+    var maxStep=0;
+    for(i2=0;i2<m2;i2++){
+      var dx=b[i2]/(A[i2][i2]||1e-12);
+      dx=Math.max(-span*0.25,Math.min(span*0.25,dx));
+      x[i2]+=dx; maxStep=Math.max(maxStep,Math.abs(dx));
+    }
+    if (maxStep<span*1e-6) break;
   }
-  return { pts:pts.map(convert),
-    bulge:S.cam.bulge?convert(S.cam.bulge):null,
-    seam:S.cam.seamPts.map(convert),
-    corrected:!!useSecond };
+  var pts=[],i;
+  for(i=0;i<n;i++) pts.push([x[2*i],x[2*i+1]]);
+  return {pts:pts,init:init,entered:ent};
+}
+/* Affine map trace-photo coords -> solved coords (for bulge/panel lines). */
+function camAffine(solvedPts){
+  var src=S.cam.points, n=src.length;
+  var Sx=0,Sy=0,Sxx=0,Sxy=0,Syy=0,Tx=0,Ty=0,Stx=0,Sty=0,i;
+  for(i=0;i<n;i++){
+    var x=src[i][0],y=src[i][1],u=solvedPts[i][0],v=solvedPts[i][1];
+    Sx+=x;Sy+=y;Sxx+=x*x;Sxy+=x*y;Syy+=y*y;Tx+=u;Ty+=v;Stx+=x*u+x*0;Sty+=y*v;
+  }
+  /* solve via normal equations for [a b c] and [d e f] */
+  function solve3(M,r){
+    var A=M.map(function(row,i){return row.concat([r[i]]);});
+    for(var c=0;c<3;c++){
+      var piv=c;
+      for(var r2=c+1;r2<3;r2++) if (Math.abs(A[r2][c])>Math.abs(A[piv][c])) piv=r2;
+      var tmp=A[c];A[c]=A[piv];A[piv]=tmp;
+      var d=A[c][c]||1e-12;
+      for(var j=c;j<4;j++) A[c][j]/=d;
+      for(var r3=0;r3<3;r3++){
+        if (r3===c) continue;
+        var f=A[r3][c];
+        for(var j2=c;j2<4;j2++) A[r3][j2]-=f*A[c][j2];
+      }
+    }
+    return [A[0][3],A[1][3],A[2][3]];
+  }
+  var M=[[Sxx,Sxy,Sx],[Sxy,Syy,Sy],[Sx,Sy,n]];
+  var rhsU=[0,0,0],rhsV=[0,0,0];
+  for(i=0;i<n;i++){
+    rhsU[0]+=src[i][0]*solvedPts[i][0]; rhsU[1]+=src[i][1]*solvedPts[i][0];
+    rhsU[2]+=solvedPts[i][0];
+    rhsV[0]+=src[i][0]*solvedPts[i][1]; rhsV[1]+=src[i][1]*solvedPts[i][1];
+    rhsV[2]+=solvedPts[i][1];
+  }
+  var cu=solve3(M,rhsU), cv=solve3(M,rhsV);
+  return function(q){
+    return [cu[0]*q[0]+cu[1]*q[1]+cu[2], cv[0]*q[0]+cv[1]*q[1]+cv[2]];
+  };
 }
 function camEstimates(){
-  var tr=camTransform();
-  if (!tr) return null;
-  var pts=tr.pts, n=pts.length, segs=[], i;
-  /* Rotate the corrected shape so the front edge (bottom-most horizontal
-     edge in the PHOTO, or the marked curved edge) sits horizontal at the
-     bottom. Lengths/angles don't change, but width/depth/apex then read
-     true instead of off a skewed bounding box — a 90° corner stays 90°
-     in the derived shape and drawing. */
+  var sol=camSolve();
+  if (!sol) return null;
+  var pts=sol.pts, n=pts.length, segs=[], i;
+  var mapPt=camAffine(pts);
+  var bulge=S.cam.bulge?mapPt(S.cam.bulge):null;
+  var seamPts=(S.cam.seamPts||[]).map(mapPt);
+  var panelLines=(S.cam.panelLines||[]).map(function(l){
+    return {a:mapPt(l.a),b:mapPt(l.b),bulge:l.bulge?mapPt(l.bulge):null,
+      curve:!!l.curve,auto:!!l.auto};
+  });
+  /* rotate so the front edge (bottom-most horizontal in the photo, or the
+     marked curved edge on 4+ points) sits horizontal at the bottom */
   var photoSegs=camSegs(), frontIdx=-1;
-  if (n>3&&S.cam.curveSeg>=0&&S.cam.curveSeg<photoSegs.length&&tr.bulge)
+  if (n>3&&S.cam.curveSeg>=0&&S.cam.curveSeg<photoSegs.length&&bulge)
     frontIdx=S.cam.curveSeg;
   else {
     var hs=photoSegs.filter(function(g){
@@ -2944,15 +3082,16 @@ function camEstimates(){
               fa[1]+x*Math.sin(rot)+y*Math.cos(rot)];
     }
     var rpts=pts.map(rotPt);
-    var cx=rpts.reduce(function(a,q){return a+q[0];},0)/n;
     var cy=rpts.reduce(function(a,q){return a+q[1];},0)/n;
     var frontY=(rpts[frontIdx][1]+rpts[(frontIdx+1)%n][1])/2;
-    if (cy>frontY){ /* shape ended up below the front edge: flip 180° */
-      rot+=Math.PI; rpts=pts.map(rotPt);
-    }
+    if (cy>frontY){ rot+=Math.PI; rpts=pts.map(rotPt); }
     pts=rpts;
-    if (tr.bulge) tr.bulge=rotPt(tr.bulge);
-    tr.seam=tr.seam.map(rotPt);
+    if (bulge) bulge=rotPt(bulge);
+    seamPts=seamPts.map(rotPt);
+    panelLines=panelLines.map(function(l){
+      return {a:rotPt(l.a),b:rotPt(l.b),bulge:l.bulge?rotPt(l.bulge):null,
+        curve:l.curve,auto:l.auto};
+    });
   }
   var count=S.cam.closed?n:n-1;
   for(i=0;i<count;i++){
@@ -2960,37 +3099,31 @@ function camEstimates(){
     segs.push({i:i,a:a,b:b,len:Math.hypot(b[0]-a[0],b[1]-a[1]),
       mid:[(a[0]+b[0])/2,(a[1]+b[1])/2]});
   }
-  var angles=pts.map(function(q,i){
-    var prev=pts[(i+n-1)%n], next=pts[(i+1)%n];
-    var v1=[prev[0]-q[0],prev[1]-q[1]], v2=[next[0]-q[0],next[1]-q[1]];
-    var d=Math.hypot(v1[0],v1[1])*Math.hypot(v2[0],v2[1]);
-    if (!d) return NaN;
-    return Math.acos(Math.min(1,Math.max(-1,(v1[0]*v2[0]+v1[1]*v2[1])/d)))*180/Math.PI;
-  });
+  var angles=polyAngles(pts);
   var xs=pts.map(function(q){return q[0];}), ys=pts.map(function(q){return q[1];});
   var bbox={minX:Math.min.apply(null,xs),maxX:Math.max.apply(null,xs),
     minY:Math.min.apply(null,ys),maxY:Math.max.apply(null,ys)};
   bbox.w=bbox.maxX-bbox.minX; bbox.d=bbox.maxY-bbox.minY;
   var radius=null;
-  if (S.cam.curveSeg>=0&&S.cam.curveSeg<segs.length&&tr.bulge){
-    var cs=segs[S.cam.curveSeg];
-    var chord=cs.len;
-    var sag=Math.abs((cs.b[0]-cs.a[0])*(cs.a[1]-tr.bulge[1])-
-      (cs.a[0]-tr.bulge[0])*(cs.b[1]-cs.a[1]))/Math.max(chord,0.001);
+  if (S.cam.curveSeg>=0&&S.cam.curveSeg<segs.length&&bulge){
+    var cs=segs[S.cam.curveSeg], chord=cs.len;
+    var sag=Math.abs((cs.b[0]-cs.a[0])*(cs.a[1]-bulge[1])-
+      (cs.a[0]-bulge[0])*(cs.b[1]-cs.a[1]))/Math.max(chord,0.001);
     if (sag>0.05) radius={chord:chord,sagitta:sag,
       R:((chord/2)*(chord/2)+sag*sag)/(2*sag)};
   }
   var seam=null;
-  if (tr.seam.length===2){
-    var dx=Math.abs(tr.seam[1][0]-tr.seam[0][0]), dy=Math.abs(tr.seam[1][1]-tr.seam[0][1]);
+  if (seamPts.length===2){
+    var dx=Math.abs(seamPts[1][0]-seamPts[0][0]),
+        dy=Math.abs(seamPts[1][1]-seamPts[0][1]);
     if (dy>=dx) seam={dir:"v",fromEdge:"left",
-      auto:(tr.seam[0][0]+tr.seam[1][0])/2-bbox.minX,total:bbox.w};
+      auto:(seamPts[0][0]+seamPts[1][0])/2-bbox.minX,total:bbox.w};
     else seam={dir:"h",fromEdge:"back",
-      auto:(tr.seam[0][1]+tr.seam[1][1])/2-bbox.minY,total:bbox.d};
+      auto:(seamPts[0][1]+seamPts[1][1])/2-bbox.minY,total:bbox.d};
   }
   return {pts:pts,segs:segs,angles:angles,bbox:bbox,radius:radius,seam:seam,
-    bulge:tr.bulge,seamPts:tr.seam,frontIdx:frontIdx,
-    corrected:tr.corrected};
+    bulge:bulge,seamPts:seamPts,panelLines:panelLines,frontIdx:frontIdx,
+    entered:sol.entered,corrected:true};
 }
 function camDerivedShape(){
   var est=camEstimates();
@@ -3053,17 +3186,45 @@ function camDerivedShape(){
         "it's still loaded as a curved front, so check the orientation.");
   } else {
     var front=horizSeg(true), back=horizSeg(false);
-    out.w=front?front.len:est.bbox.w; out.d=est.bbox.d;
-    if (back&&front&&back.i!==front.i&&Math.abs(back.len-out.w)/Math.max(out.w,1)>0.04){
-      out.shape="trap"; out.back=back.len;
-    } else out.shape="rect";
+    var hs2=est.segs.filter(function(g){
+      return Math.abs(g.b[0]-g.a[0])>=Math.abs(g.b[1]-g.a[1]); });
+    var vs2=est.segs.filter(function(g){
+      return Math.abs(g.b[0]-g.a[0])<Math.abs(g.b[1]-g.a[1]); });
+    function avgLens(list){
+      return list.length?list.reduce(function(a,g){return a+g.len;},0)/list.length:0;
+    }
+    function pairValue(list){
+      /* a side Jeremy entered wins outright — never average it away
+         against a still-skewed opposite side */
+      var entered=list.filter(function(g){return est.entered.lens[g.i];})
+        .map(function(g){return est.entered.lens[g.i];});
+      if (entered.length)
+        return entered.reduce(function(a,v){return a+v;},0)/entered.length;
+      return avgLens(list);
+    }
+    if (est.pts.length===4&&hs2.length===2&&vs2.length===2){
+      var wAvg=pairValue(hs2), dAvg=pairValue(vs2);
+      if (Math.abs(hs2[0].len-hs2[1].len)/Math.max(wAvg,1)>0.04){
+        out.shape="trap";
+        out.w=front?(est.entered.lens[front.i]||front.len):wAvg;
+        out.back=back?(est.entered.lens[back.i]||back.len):wAvg; out.d=dAvg;
+      } else {
+        out.shape="rect"; out.w=wAvg; out.d=dAvg;
+      }
+    } else {
+      out.w=front?front.len:est.bbox.w; out.d=est.bbox.d;
+      if (back&&front&&back.i!==front.i&&Math.abs(back.len-out.w)/Math.max(out.w,1)>0.04){
+        out.shape="trap"; out.back=back.len;
+      } else out.shape="rect";
+    }
   }
   if (est.pts.length>4&&!est.radius)
     notes.push("Outline had "+est.pts.length+" points — loaded as the nearest "+
       "rectangle/trapezoid from its width, depth, and back edge. Check every dimension.");
-  if (!est.corrected)
-    notes.push("No second-edge correction: a tilted photo skews these estimates. "+
-      "The optional step 4 tightens them up.");
+  var nEnt=Object.keys(est.entered.lens).length+Object.keys(est.entered.angles).length;
+  if (nEnt<3)
+    notes.push("Only "+nEnt+" value(s) entered — tap more sides/angles on the photo "+
+      "and enter their real measurements to pin the shape down.");
   return out;
 }
 
@@ -3125,28 +3286,26 @@ function camRectifiedSvg(est){
 
 function camEstimatesHtml(){
   var est=camEstimates();
-  if (!est) return '<div class="note">Pick the known edge and enter its real dimension '+
-    "and the other edges, angles"+(S.cam.curveSeg>=0?", and curve radius":"")+
-    " will be estimated here.</div>";
-  var html='<div class="ok"><b>Estimates from the photo'+
-    (est.corrected?" (second-edge angle correction applied)":"")+
-    " — verify with a tape:</b><br>"+
+  if (!est) return '<div class="note">Tap a side length on the photo and enter its '+
+    "real measurement — the other sides and angles will be figured from it.</div>";
+  var html='<div class="ok"><b>Figured from your entered values — verify with a tape:</b><br>'+
     est.segs.map(function(g){
-      var tag=g.i===S.cam.knownSeg?" (known)":
-        (est.corrected&&g.i===S.cam.secondSeg?" (second)":
-        (g.i===S.cam.curveSeg?" (curved)":""));
-      return "Edge "+(g.i+1)+tag+" ≈ "+fmtIn(g.len);
-    }).join(" · ")+"<br>Corner angles ≈ "+
-    est.angles.map(function(a){return isFinite(a)?Math.round(a)+"°":"?";}).join(" / ");
+      var tag=est.entered.lens[g.i]?" (entered)":
+        (g.i===S.cam.curveSeg?" (curved)":"");
+      return "Edge "+(g.i+1)+tag+" "+(est.entered.lens[g.i]?"= ":"\u2248 ")+fmtIn(g.len);
+    }).join(" · ")+"<br>Corner angles "+
+    est.angles.map(function(a,i){
+      return (isFinite(a)?Math.round(a)+"°":"?")+(est.entered.angles[i]?" (entered)":"");
+    }).join(" / ");
   if (est.radius)
     html+="<br>Curve: chord ≈ "+fmtIn(est.radius.chord)+", bulge ≈ "+
       fmtIn(est.radius.sagitta)+", radius ≈ "+fmtIn(est.radius.R);
   else if (S.cam.curveSeg>=0)
     html+="<br>Curved edge marked — tap <b>Curve bulge</b> mode and tap the outermost "+
       "point of the curve to estimate its radius.";
-  if (est.seam)
-    html+="<br>Panel seam ≈ "+fmtIn(est.seam.auto)+" from the "+est.seam.fromEdge+
-      " edge (auto-dimensioned, verify in step 5)";
+  if (est.panelLines&&est.panelLines.length)
+    html+="<br>"+est.panelLines.length+" panel line(s) \u2192 "+
+      (est.panelLines.length+1)+" face panels";
   html+='</div><div class="canvas" style="margin-top:10px">'+camRectifiedSvg(est)+
     '<p style="color:var(--muted);font-size:.9rem;margin:.4rem 0 0"><b>True shape '+
     "from your dimensions</b> — drawn to scale with the photo skew removed. "+
@@ -3155,14 +3314,14 @@ function camEstimatesHtml(){
   return html;
 }
 function camSegListHtml(){
-  var segs=camSegs(), est=camEstimates();
+  var segs=camSegs(), est=camEstimates(), ent=camEntered();
   if (segs.length<1)
     return '<p style="color:var(--muted)">No outline traced yet — tap the corners on the photo.</p>';
   return segs.map(function(g){
-    var lenTxt=est?" ≈ "+fmtIn(est.segs[g.i].len)+" (estimate)":"";
+    var entered=ent.lens[g.i];
+    var lenTxt=entered?" = "+fmtIn(entered)+" (entered)":
+      est?" \u2248 "+fmtIn(est.segs[g.i].len)+" (figured)":"";
     return '<div class="seg-row"><span class="grow"><b>'+camSegName(g)+"</b>"+lenTxt+"</span>"+
-      '<button data-cam-known="'+g.i+'" class="'+(S.cam.knownSeg===g.i?"on":"")+'">Known</button>'+
-      '<button data-cam-second="'+g.i+'" class="'+(S.cam.secondSeg===g.i?"on":"")+'">Second</button>'+
       '<button data-cam-curve="'+g.i+'" class="'+(S.cam.curveSeg===g.i?"curve-on":"")+'">Curve</button>'+
       '<button data-cam-remove-seg="'+g.i+'" aria-label="Remove side '+(g.i+1)+'">✕ Remove</button></div>';
   }).join("");
@@ -3175,8 +3334,7 @@ function camOverlaySvg(){
       '" fill="rgba(15,118,110,0.16)" stroke="none"/>';
   segs.forEach(function(g){
     var col="#ffffff",wdt=fs/6,dash="";
-    if (g.i===S.cam.knownSeg){col="#14b8a6";wdt=fs/3.4;}
-    if (S.cam.useSecond&&g.i===S.cam.secondSeg){col="#a78bfa";wdt=fs/3.4;}
+    if (camEntered().lens[g.i]){col="#14b8a6";wdt=fs/3.4;}
     if (g.i===S.cam.curveSeg){col="#f59e0b";wdt=fs/3.4;dash=' stroke-dasharray="'+(fs/1.6)+" "+(fs/2.4)+'"';}
     if (g.i===S.cam.curveSeg&&S.cam.bulge){
       var cx=2*S.cam.bulge[0]-(g.a[0]+g.b[0])/2, cy=2*S.cam.bulge[1]-(g.a[1]+g.b[1])/2;
@@ -3192,6 +3350,25 @@ function camOverlaySvg(){
       '" font-weight="800" fill="#fff" stroke="rgba(0,0,0,0.7)" stroke-width="'+(fs/8)+
       '" style="paint-order:stroke" text-anchor="middle">'+(g.i+1)+"</text>";
   });
+  (S.cam.panelLines||[]).forEach(function(l,li){
+    var dAttr=l.curve&&l.bulge
+      ? "M"+l.a[0]+","+l.a[1]+" Q"+(2*l.bulge[0]-(l.a[0]+l.b[0])/2)+","+
+        (2*l.bulge[1]-(l.a[1]+l.b[1])/2)+" "+l.b[0]+","+l.b[1]
+      : "M"+l.a[0]+","+l.a[1]+" L"+l.b[0]+","+l.b[1];
+    out+='<path d="'+dAttr+'" fill="none" stroke="#f59e0b" stroke-width="'+(fs/3.6)+
+      '" stroke-dasharray="'+(fs/1.5)+" "+(fs/2.2)+'" stroke-linecap="round"/>';
+    [l.a,l.b].forEach(function(q){
+      out+='<rect x="'+(q[0]-r)+'" y="'+(q[1]-r)+'" width="'+(2*r)+'" height="'+(2*r)+
+        '" fill="#f59e0b" stroke="#fff" stroke-width="'+(fs/10)+'"/>';
+    });
+    if (l.bulge)
+      out+='<circle cx="'+l.bulge[0]+'" cy="'+l.bulge[1]+'" r="'+r+
+        '" fill="#f59e0b" stroke="#fff" stroke-width="'+(fs/9)+'"/>';
+  });
+  if (camPendingPanelPt)
+    out+='<rect x="'+(camPendingPanelPt[0]-r*1.3)+'" y="'+(camPendingPanelPt[1]-r*1.3)+
+      '" width="'+(2.6*r)+'" height="'+(2.6*r)+
+      '" fill="none" stroke="#f59e0b" stroke-width="'+(fs/7)+'"/>';
   if (S.cam.seamPts.length){
     if (S.cam.seamPts.length===2)
       out+='<line x1="'+S.cam.seamPts[0][0]+'" y1="'+S.cam.seamPts[0][1]+
@@ -3211,6 +3388,38 @@ function camOverlaySvg(){
       '" font-weight="700" fill="#fff" stroke="rgba(0,0,0,0.7)" stroke-width="'+(fs/9)+
       '" style="paint-order:stroke" text-anchor="middle">'+(i+1)+"</text>";
   });
+  if (S.camStep===1&&pts.length>=3){
+    /* tappable length + angle values on the photo */
+    var estL=camEstimates(), entL=camEntered();
+    var traceAngles=polyAngles(pts);
+    var cenX=pts.reduce(function(a,q){return a+q[0];},0)/pts.length;
+    var cenY=pts.reduce(function(a,q){return a+q[1];},0)/pts.length;
+    function label(x,y,txt,entered,attr){
+      var wdt2=txt.length*fs*0.62+fs*0.9, hgt=fs*1.35;
+      return '<g '+attr+' style="cursor:pointer">'+
+        '<rect x="'+(x-wdt2/2)+'" y="'+(y-hgt/2)+'" width="'+wdt2+'" height="'+hgt+
+        '" rx="'+(hgt/2)+'" fill="'+(entered?"#0f766e":"rgba(15,23,42,0.82)")+
+        '" stroke="#fff" stroke-width="'+(fs/11)+'"/>'+
+        '<text x="'+x+'" y="'+y+'" font-size="'+(fs*0.92)+'" font-weight="800" fill="#fff" '+
+        'text-anchor="middle" dominant-baseline="middle" pointer-events="none">'+txt+"</text></g>";
+    }
+    segs.forEach(function(g){
+      var entered=!!entL.lens[g.i];
+      var val=entered?entL.lens[g.i]:(estL?estL.segs[g.i].len:null);
+      var txt=val!=null?fmtIn(val):"tap";
+      var ux=g.mid[0]-cenX, uy=g.mid[1]-cenY, um=Math.hypot(ux,uy)||1;
+      out+=label(g.mid[0]+ux/um*fs*0.4,g.mid[1]+uy/um*fs*0.4,txt,entered,
+        'data-cam-edit-len="'+g.i+'"');
+    });
+    pts.forEach(function(q,i){
+      var entered=!!entL.angles[i];
+      var val=entered?entL.angles[i]:(estL?estL.angles[i]:traceAngles[i]);
+      var txt=isFinite(val)?Math.round(val)+"°":"?";
+      var ux=cenX-q[0], uy=cenY-q[1], um=Math.hypot(ux,uy)||1;
+      out+=label(q[0]+ux/um*fs*1.7,q[1]+uy/um*fs*1.7,txt,entered,
+        'data-cam-edit-angle="'+i+'"');
+    });
+  }
   return out;
 }
 function renderCamCanvas(){
@@ -3260,8 +3469,37 @@ function attachCamPointer(){
     var q=toPhoto(e), thr=Math.max(S.camImgW,S.camImgH)*0.045;
     var pi=nearIdx(S.cam.points,q,thr);
     var si=nearIdx(S.cam.seamPts,q,thr);
+    var editLen=e.target&&e.target.getAttribute?e.target.getAttribute("data-cam-edit-len"):null;
+    var editAng=e.target&&e.target.getAttribute?e.target.getAttribute("data-cam-edit-angle"):null;
+    if (editLen!=null||editAng!=null){
+      var estE=camEstimates(), entE=camEntered();
+      if (editLen!=null){
+        var li=+editLen, gE=camSegs()[li];
+        openCamValueEditor("len",li,
+          entE.lens[li]||(estE?Math.round(estE.segs[li].len*16)/16:""),
+          gE?gE.mid[0]:q[0],gE?gE.mid[1]:q[1]);
+      } else {
+        var ai=+editAng;
+        openCamValueEditor("angle",ai,
+          entE.angles[ai]||(estE?Math.round(estE.angles[ai]):""),
+          S.cam.points[ai][0],S.cam.points[ai][1]);
+      }
+      camDrag=null;
+      return;
+    }
     camDrag={start:q,moved:false,kind:null,idx:-1,before:camSnapshot()};
-    if (S.cam.mode==="seam"&&si>=0){camDrag.kind="seam";camDrag.idx=si;}
+    var panelHit=-1,panelEnd=null;
+    (S.cam.panelLines||[]).forEach(function(l,li){
+      ["a","b"].forEach(function(end){
+        if (Math.hypot(l[end][0]-q[0],l[end][1]-q[1])<thr){
+          panelHit=li; panelEnd=end;
+        }
+      });
+    });
+    if (S.cam.mode==="panel"&&panelHit>=0){
+      camDrag.kind="panel";camDrag.idx=panelHit;camDrag.end=panelEnd;
+    }
+    else if (S.cam.mode==="seam"&&si>=0){camDrag.kind="seam";camDrag.idx=si;}
     else if (S.cam.mode==="curve"&&S.cam.bulge&&
       Math.hypot(S.cam.bulge[0]-q[0],S.cam.bulge[1]-q[1])<thr){camDrag.kind="bulge";}
     else if (pi>=0&&(S.cam.mode==="trace"||S.cam.mode==="select")){
@@ -3277,6 +3515,10 @@ function attachCamPointer(){
     if (!camDrag.moved) return;
     if (camDrag.kind==="point") S.cam.points[camDrag.idx]=q;
     if (camDrag.kind==="seam"){S.cam.seamPts[camDrag.idx]=q;S.cam.panelVerified=false;}
+    if (camDrag.kind==="panel"){
+      S.cam.panelLines[camDrag.idx][camDrag.end]=snapToOutline(q);
+      S.cam.panelLines[camDrag.idx].auto=false;
+    }
     if (camDrag.kind==="bulge") S.cam.bulge=q;
     updateCamOverlay();
   };
@@ -3305,6 +3547,19 @@ function camTap(q){
       return best;
     }
     var piD=near(S.cam.points), siD=near(S.cam.seamPts);
+    var plD=-1;
+    (S.cam.panelLines||[]).forEach(function(l,li){
+      var vx=l.b[0]-l.a[0],vy=l.b[1]-l.a[1];
+      var t=Math.min(1,Math.max(0,((q[0]-l.a[0])*vx+(q[1]-l.a[1])*vy)/
+        Math.max(vx*vx+vy*vy,0.001)));
+      if (Math.hypot(q[0]-(l.a[0]+t*vx),q[1]-(l.a[1]+t*vy))<thrD) plD=li;
+    });
+    if (plD>=0&&piD<0){
+      pushCamHistory();
+      S.cam.panelLines.splice(plD,1);
+      camMsg="Panel line removed — Undo brings it back.";
+      renderCamera(); return;
+    }
     if (piD>=0){ removeCamPoint(piD); return; }
     if (siD>=0){
       pushCamHistory();
@@ -3336,23 +3591,25 @@ function camTap(q){
     if (S.cam.points.length>=3&&
         Math.hypot(S.cam.points[0][0]-q[0],S.cam.points[0][1]-q[1])<thr){
       S.cam.closed=true;
-      camMsg="Outline closed. Mark any curved edge, then set the known edge.";
+      camMsg="Outline closed. Hit Next and tap a side length to enter its measurement.";
     } else {
       S.cam.points.push(q);
       if (S.cam.points.length>=3) S.cam.closed=true;
     }
-  } else if (S.cam.mode==="select"){
-    var segs=camSegs(),best=-1,bd=1e18;
-    segs.forEach(function(g){
-      var vx=g.b[0]-g.a[0],vy=g.b[1]-g.a[1];
-      var t=Math.min(1,Math.max(0,((q[0]-g.a[0])*vx+(q[1]-g.a[1])*vy)/
-        Math.max(vx*vx+vy*vy,0.001)));
-      var d=Math.hypot(q[0]-(g.a[0]+t*vx),q[1]-(g.a[1]+t*vy));
-      if (d<bd){bd=d;best=g.i;}
-    });
-    if (best>=0){
-      if (S.camStep===3){S.cam.secondSeg=best;S.cam.useSecond=true;}
-      else S.cam.knownSeg=best;
+  } else if (S.cam.mode==="panel"){
+    if (camPendingCurve>=0&&S.cam.panelLines[camPendingCurve]){
+      S.cam.panelLines[camPendingCurve].bulge=q;
+      camPendingCurve=-1;
+      camMsg="Panel line curve set.";
+    } else if (!camPendingPanelPt){
+      camPendingPanelPt=snapToOutline(q);
+      camMsg="Panel line started (snapped to the edge) — tap the opposite edge.";
+    } else {
+      if (!S.cam.panelLines) S.cam.panelLines=[];
+      S.cam.panelLines.push({a:camPendingPanelPt,b:snapToOutline(q),
+        bulge:null,curve:false,auto:false});
+      camPendingPanelPt=null;
+      camMsg="Panel line drawn. Tap another pair of edges for another panel, or hit Next.";
     }
   } else if (S.cam.mode==="curve"){
     if (S.cam.curveSeg<0){
@@ -3364,7 +3621,7 @@ function camTap(q){
       }
     }
     S.cam.bulge=q;
-    camMsg="Curve bulge marked — radius estimates once the known edge is set.";
+    camMsg="Curve bulge marked — radius figures once a side length is entered.";
   } else if (S.cam.mode==="seam"){
     if (S.cam.seamPts.length>=2) S.cam.seamPts=[];
     S.cam.seamPts.push(q);
@@ -3373,7 +3630,6 @@ function camTap(q){
       ? "Seam marked. Its position is auto-dimensioned below — verify it by measuring from the edge."
       : "One seam end marked — tap the other end of the seam.";
   }
-  ensureCamSelections();
   renderCamera();
 }
 function stopLiveCamera(){
@@ -3383,13 +3639,16 @@ function setCamPhoto(src,w,h,name,keepTrace){
   stopLiveCamera();
   S.camPhotoSrc=src; S.camImgW=w; S.camImgH=h; S.cam.photoName=name||"Photo loaded";
   if (!keepTrace){
-    camHistory=[]; camFuture=[];
-    S.cam.points=[]; S.cam.seamPts=[]; S.cam.bulge=null; S.cam.curveSeg=-1;
+    camHistory=[]; camFuture=[]; camAutoTried=false; camAutoMsg="";
+    camPendingPanelPt=null; camPendingCurve=-1;
+    S.cam.points=[]; S.cam.seamPts=[]; S.cam.panelLines=[]; S.cam.bulge=null;
+    S.cam.curveSeg=-1; S.cam.enteredLens={}; S.cam.enteredAngles={};
     S.cam.knownSeg=-1; S.cam.secondSeg=-1; S.cam.panelVerified=false;
+    S.cam.knownLen=""; S.cam.secondLen=""; S.cam.useSecond=false;
     S.cam.panelVerify=""; S.cam.mode="trace";
   }
   camMsg="";
-  S.camStep=1;
+  S.camStep=0;
   renderCamera();
 }
 function loadPhotoFile(file){
@@ -3440,45 +3699,288 @@ function makeSamplePhoto(){
   setCamPhoto(cv.toDataURL("image/jpeg",0.9),860,600,"Sample board (demo)",true);
   S.cam.points=[[150,120],[710,95],[760,430],[110,460]];
   S.cam.closed=true; S.cam.curveSeg=2; S.cam.bulge=[435,505];
-  S.cam.seamPts=[[360,108],[350,472]];
-  S.cam.knownSeg=2; S.cam.secondSeg=3; S.cam.knownLen="48"; S.cam.useSecond=false; S.cam.secondLen=""; S.cam.panelVerified=false;
+  S.cam.seamPts=[];
+  S.cam.panelLines=[{a:[360,108],b:[350,472],bulge:null,curve:false,auto:false}];
+  S.cam.enteredLens={2:48}; S.cam.enteredAngles={};
+  S.cam.knownSeg=-1; S.cam.secondSeg=-1; S.cam.knownLen=""; S.cam.useSecond=false;
+  S.cam.secondLen=""; S.cam.panelVerified=false;
   S.cam.mode="trace"; S.camStep=1;
-  camMsg="Sample outline traced for you — drag points, then walk the steps. "+
-    "Front edge is the known edge at 48″.";
+  camMsg="Sample outline traced for you — tap any length or angle on the photo to edit it. "+
+    "Front edge is entered at 48″.";
   renderCamera();
 }
 function camModeChipsHtml(){
-  var modes=[["trace","✏️ Trace points"],["select","👆 Select edge"],
-    ["curve","◠ Curve bulge"],["seam","🧵 Panel seam"],
-    ["delete","🗑 Remove point/side"]];
+  var modes=[["trace","✏️ Trace points"],["curve","◠ Curve bulge"],
+    ["panel","🧵 Panel line"],["delete","🗑 Remove point/side"]];
   return '<div class="chips" id="camModeChips">'+modes.map(function(m){
     return '<button class="chip sm'+(S.cam.mode===m[0]?" on":"")+
       '" data-cam-mode="'+m[0]+'">'+m[1]+"</button>";
   }).join("")+"</div>";
 }
+var camPendingPanelPt=null, camPendingCurve=-1, camAutoMsg="", camAutoTried=false;
+/* Tap-to-edit value on the photo: small input over the label, Enter saves
+   and closes the keyboard, empty clears the entered value. */
+function openCamValueEditor(kind,idx,current,qx,qy){
+  closeCamValueEditor();
+  var wrap=document.querySelector(".photo-wrap");
+  if (!wrap) return;
+  var box=document.createElement("div");
+  box.id="camValueEditor";
+  box.style.cssText="position:absolute;z-index:5;transform:translate(-50%,-130%);"+
+    "background:var(--card);border:2px solid var(--teal);border-radius:12px;"+
+    "padding:6px;display:flex;gap:6px;align-items:center;box-shadow:0 4px 18px rgba(0,0,0,.35)";
+  box.style.left=Math.min(88,Math.max(12,qx/S.camImgW*100))+"%";
+  box.style.top=Math.min(92,Math.max(8,qy/S.camImgH*100))+"%";
+  var label=kind==="len"?"Side "+(idx+1)+" (in)":
+    kind==="angle"?"Corner "+(idx+1)+" (°)":"Panel line "+(idx+1)+" angle (°)";
+  var fracBtns=kind==="len"
+    ? '<div style="display:flex;gap:4px;flex-wrap:wrap;max-width:230px">'+
+      [["⅛"," 1/8"],["¼"," 1/4"],["⅜"," 3/8"],["½"," 1/2"],["⅝"," 5/8"],
+       ["¾"," 3/4"],["⅞"," 7/8"]].map(function(f){
+        return '<button type="button" data-cam-frac="'+f[1]+'" style="padding:8px 10px;'+
+          'border-radius:8px;border:2px solid var(--line);background:var(--card);'+
+          'font-weight:800">'+f[0]+"</button>";
+      }).join("")+"</div>"
+    : "";
+  box.innerHTML='<label style="font-weight:700;font-size:.85rem;white-space:nowrap">'+label+"</label>"+
+    '<input type="text" id="camValueInput" inputmode="decimal" autocomplete="off" '+
+    'style="width:92px;font-size:1.15rem;padding:8px;border-radius:8px;border:2px solid var(--line)" '+
+    'value="'+esc(current)+'">'+
+    '<button type="button" id="camValueSave" style="font-weight:800;padding:10px 12px;'+
+    'border-radius:8px;border:2px solid var(--navy);background:var(--navy);color:#fff">Save</button>'+
+    fracBtns;
+  wrap.appendChild(box);
+  var inp=$("camValueInput");
+  inp.focus(); inp.select();
+  function commit(){
+    var raw=inp.value.trim();
+    pushCamHistory();
+    if (kind==="len"){
+      if (!raw) delete S.cam.enteredLens[idx];
+      else { var v=num(raw,0); if (v>0) S.cam.enteredLens[idx]=v; }
+    } else if (kind==="angle"){
+      if (!raw) delete S.cam.enteredAngles[idx];
+      else { var a=num(raw,0); if (a>2&&a<178) S.cam.enteredAngles[idx]=a; }
+    } else if (kind==="panelangle"){
+      var l=S.cam.panelLines[idx], deg=num(raw,NaN);
+      if (l&&isFinite(deg)){
+        var len=Math.hypot(l.b[0]-l.a[0],l.b[1]-l.a[1]);
+        var rad=deg*Math.PI/180;
+        l.b=snapToOutline([l.a[0]+len*Math.cos(rad),l.a[1]+len*Math.sin(rad)]);
+        l.auto=false;
+      }
+    }
+    closeCamValueEditor();
+    camMsg="";
+    renderCamera();
+  }
+  $("camValueSave").onclick=commit;
+  Array.prototype.forEach.call(box.querySelectorAll("[data-cam-frac]"),function(b){
+    b.onmousedown=function(e){ e.preventDefault(); };
+    b.onclick=function(){
+      var base=inp.value.trim().replace(/\s*\d+\/\d+$/,"").replace(/[¼½¾⅛⅜⅝⅞]$/,"");
+      inp.value=(base||"0")+b.getAttribute("data-cam-frac");
+      inp.focus();
+    };
+  });
+  inp.onkeydown=function(e){
+    if (e.key==="Enter"){ e.preventDefault(); commit(); }
+    if (e.key==="Escape"){ closeCamValueEditor(); }
+  };
+  inp.onblur=function(){ setTimeout(function(){
+    if (document.getElementById("camValueEditor")) commit();
+  },180); };
+}
+function closeCamValueEditor(){
+  var el=document.getElementById("camValueEditor");
+  if (el&&el.parentNode) el.parentNode.removeChild(el);
+}
+/* Snap a tap to the nearest outline side when it's close to it. */
+function snapToOutline(q){
+  var segs=camSegs(), best=null, bd=Math.max(S.camImgW,S.camImgH)*0.07;
+  segs.forEach(function(g){
+    var vx=g.b[0]-g.a[0], vy=g.b[1]-g.a[1];
+    var t=Math.min(1,Math.max(0,((q[0]-g.a[0])*vx+(q[1]-g.a[1])*vy)/
+      Math.max(vx*vx+vy*vy,0.001)));
+    var px=g.a[0]+t*vx, py=g.a[1]+t*vy;
+    var d=Math.hypot(q[0]-px,q[1]-py);
+    if (d<bd){ bd=d; best=[px,py]; }
+  });
+  return best||q;
+}
+function maybeAutoDetectPanels(){
+  if (camAutoTried||!S.camPhotoSrc||S.cam.points.length<3) return;
+  if ((S.cam.panelLines||[]).length) return;
+  camAutoTried=true;
+  autoDetectPanels(false);
+}
+/* Stitch-line detection: strong straight edges inside the traced outline
+   that run across the cushion (Hough peaks), endpoints snapped to outline. */
+function autoDetectPanels(manual){
+  if (!S.camPhotoSrc||S.cam.points.length<3){
+    if (manual){ camAutoMsg="Take a photo and trace the outline first."; renderCamera(); }
+    return;
+  }
+  var img=new Image();
+  img.onload=function(){
+    try{
+      var W=320, H=Math.max(40,Math.round(320*S.camImgH/S.camImgW));
+      var cv=document.createElement("canvas"); cv.width=W; cv.height=H;
+      var ctx=cv.getContext("2d");
+      ctx.drawImage(img,0,0,W,H);
+      var data=ctx.getImageData(0,0,W,H).data;
+      var gray=new Float32Array(W*H), i,x,y;
+      for(i=0;i<W*H;i++)
+        gray[i]=0.299*data[4*i]+0.587*data[4*i+1]+0.114*data[4*i+2];
+      var sx=W/S.camImgW, sy=H/S.camImgH;
+      var poly=S.cam.points.map(function(q){return [q[0]*sx,q[1]*sy];});
+      function inPoly(px,py){
+        var inside=false;
+        for(var a=0,b=poly.length-1;a<poly.length;b=a++){
+          var xi=poly[a][0],yi=poly[a][1],xj=poly[b][0],yj=poly[b][1];
+          if (((yi>py)!==(yj>py))&&(px<(xj-xi)*(py-yi)/((yj-yi)||1e-9)+xi))
+            inside=!inside;
+        }
+        return inside;
+      }
+      function distToOutline(px,py){
+        var best=1e9;
+        for(var a=0;a<poly.length;a++){
+          var p1=poly[a],p2=poly[(a+1)%poly.length];
+          var vx=p2[0]-p1[0],vy=p2[1]-p1[1];
+          var t=Math.min(1,Math.max(0,((px-p1[0])*vx+(py-p1[1])*vy)/
+            Math.max(vx*vx+vy*vy,0.001)));
+          best=Math.min(best,Math.hypot(px-(p1[0]+t*vx),py-(p1[1]+t*vy)));
+        }
+        return best;
+      }
+      var mags=[];
+      var edgePts=[];
+      for(y=1;y<H-1;y++)for(x=1;x<W-1;x++){
+        if (!inPoly(x,y)||distToOutline(x,y)<7) continue;
+        var gx=-gray[(y-1)*W+x-1]-2*gray[y*W+x-1]-gray[(y+1)*W+x-1]
+               +gray[(y-1)*W+x+1]+2*gray[y*W+x+1]+gray[(y+1)*W+x+1];
+        var gy=-gray[(y-1)*W+x-1]-2*gray[(y-1)*W+x]-gray[(y-1)*W+x+1]
+               +gray[(y+1)*W+x-1]+2*gray[(y+1)*W+x]+gray[(y+1)*W+x+1];
+        var m=Math.hypot(gx,gy);
+        mags.push(m);
+        edgePts.push([x,y,m]);
+      }
+      mags.sort(function(a,b){return a-b;});
+      var thr=mags.length?Math.max(60,mags[Math.floor(mags.length*0.97)]):1e9;
+      var strong=edgePts.filter(function(p){return p[2]>=thr;});
+      /* Hough accumulator */
+      var diag=Math.ceil(Math.hypot(W,H)), rhoStep=2, nRho=Math.ceil(2*diag/rhoStep);
+      var acc=new Float32Array(90*nRho);
+      strong.forEach(function(p){
+        for(var ti=0;ti<90;ti++){
+          var th=ti*2*Math.PI/180;
+          var rho=p[0]*Math.cos(th)+p[1]*Math.sin(th);
+          var ri=Math.round((rho+diag)/rhoStep);
+          if (ri>=0&&ri<nRho) acc[ti*nRho+ri]+=1;
+        }
+      });
+      var peaks=[];
+      for(var ti2=0;ti2<90;ti2++)for(var ri2=0;ri2<nRho;ri2++){
+        var v=acc[ti2*nRho+ri2];
+        if (v>Math.min(W,H)*0.45) peaks.push({ti:ti2,ri:ri2,v:v});
+      }
+      peaks.sort(function(a,b){return b.v-a.v;});
+      var chosen=[];
+      peaks.forEach(function(pk){
+        if (chosen.length>=3) return;
+        var dup=chosen.some(function(c){
+          var dth=Math.min(Math.abs(c.ti-pk.ti),90-Math.abs(c.ti-pk.ti));
+          return dth<6&&Math.abs(c.ri-pk.ri)<8;
+        });
+        if (!dup) chosen.push(pk);
+      });
+      var found=[];
+      chosen.forEach(function(pk){
+        var th=pk.ti*2*Math.PI/180, rho=pk.ri*rhoStep-diag;
+        var dir=[-Math.sin(th),Math.cos(th)], base=[rho*Math.cos(th),rho*Math.sin(th)];
+        /* intersect line with polygon */
+        var ts=[];
+        for(var a=0;a<poly.length;a++){
+          var p1=poly[a],p2=poly[(a+1)%poly.length];
+          var ex=p2[0]-p1[0],ey=p2[1]-p1[1];
+          var den=dir[0]*ey-dir[1]*ex;
+          if (Math.abs(den)<1e-9) continue;
+          var t=((p1[0]-base[0])*ey-(p1[1]-base[1])*ex)/den;
+          var u=((p1[0]-base[0])*dir[1]-(p1[1]-base[1])*dir[0])/den;
+          if (u>=-0.01&&u<=1.01) ts.push(t);
+        }
+        if (ts.length<2) return;
+        ts.sort(function(a,b){return a-b;});
+        var t0=ts[0],t1=ts[ts.length-1];
+        if (t1-t0<Math.min(W,H)*0.4) return;
+        var A=[(base[0]+dir[0]*t0)/sx,(base[1]+dir[1]*t0)/sy];
+        var B=[(base[0]+dir[0]*t1)/sx,(base[1]+dir[1]*t1)/sy];
+        found.push({a:snapToOutline(A),b:snapToOutline(B),
+          bulge:null,curve:false,auto:true});
+      });
+      if (found.length){
+        pushCamHistory();
+        S.cam.panelLines=(S.cam.panelLines||[]).concat(found);
+        camAutoMsg="Auto-detected "+found.length+" stitch line(s) — tap Remove on any that are wrong, drag endpoints to fix.";
+      } else {
+        camAutoMsg="No stitch lines found automatically — tap pairs of edges to add panel lines by hand.";
+      }
+    }catch(err){
+      camAutoMsg="Auto-detect couldn't read that photo — add panel lines by hand.";
+    }
+    renderCamera();
+  };
+  img.onerror=function(){
+    camAutoMsg="Auto-detect couldn't read that photo — add panel lines by hand.";
+    renderCamera();
+  };
+  img.src=S.camPhotoSrc;
+}
+function camPanelLinesHtml(){
+  var lines=S.cam.panelLines||[];
+  if (!lines.length)
+    return '<p style="color:var(--muted)">No panel lines yet. Tap one edge, then the opposite edge — the line snaps to both. Repeat for more panels.</p>';
+  return lines.map(function(l,i){
+    var ang=Math.atan2(l.b[1]-l.a[1],l.b[0]-l.a[0])*180/Math.PI;
+    if (ang<0) ang+=180;
+    return '<div class="seg-row"><span class="grow"><b>Panel line '+(i+1)+"</b>"+
+      (l.auto?" (auto-detected)":"")+(l.curve?" · curved":"")+
+      " · "+Math.round(ang)+"°</span>"+
+      '<button data-panel-curve="'+i+'" class="'+(l.curve?"curve-on":"")+'">Curve</button>'+
+      '<button data-panel-angle="'+i+'">Angle</button>'+
+      '<button data-panel-remove="'+i+'">✕ Remove</button></div>';
+  }).join("");
+}
 function renderCamera(){
-  ensureCamSelections();
+  if (S.camStep>CAM_STEPS.length-1) S.camStep=CAM_STEPS.length-1;
+  if (S.cam.mode==="select") S.cam.mode="trace";
+  if (S.cam.mode==="seam") S.cam.mode="panel";
   $("camSteps").innerHTML=CAM_STEPS.map(function(l,i){
     return '<button class="chip sm'+(S.camStep===i?" on":"")+'" data-cam="'+i+'">'+l+"</button>";
   }).join("");
   Array.prototype.forEach.call($("camSteps").children,function(b){
-    b.onclick=function(){ S.camStep=parseInt(b.getAttribute("data-cam"),10);
-      if (S.camStep!==0) stopLiveCamera();
-      renderCamera(); };
+    b.onclick=function(){
+      S.camStep=parseInt(b.getAttribute("data-cam"),10);
+      if (S.camStep===2) S.cam.mode="panel";
+      if (S.camStep===0) S.cam.mode="trace";
+      stopLiveCamera();
+      renderCamera();
+      if (S.camStep===2) maybeAutoDetectPanels();
+    };
   });
   renderCamCanvas();
   var p="", est=camEstimates();
   if (camMsg) p+='<div class="warn">'+esc(camMsg)+"</div>";
-  if (S.camStep>=1)
-    p+='<div class="row" style="margin-bottom:10px">'+
-      '<button class="btn" id="camUndoBtn"'+(camHistory.length?"":" disabled")+'>↩ Undo</button>'+
-      '<button class="btn" id="camRedoBtn"'+(camFuture.length?"":" disabled")+'>↪ Redo</button></div>';
+  p+='<div class="row" style="margin-bottom:10px">'+
+    '<button class="btn" id="camUndoBtn"'+(camHistory.length?"":" disabled")+'>↩ Undo</button>'+
+    '<button class="btn" id="camRedoBtn"'+(camFuture.length?"":" disabled")+'>↪ Redo</button></div>';
   if (S.camStep===0){
     var liveOK=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
-    p+="<h3 style='margin-top:0'>Take a picture of the cushion or board</h3>"+
-      "<p>Shoot from above-ish with the whole outline in frame. Straight-on is best — "+
-      "a tilted shot still works with the second-edge correction in step 4, but every "+
-      "photo number stays an <b>estimate to verify</b>.</p>"+
+    p+="<h3 style='margin-top:0'>Photo + trace the outline</h3>"+
+      "<p>Take the picture, then tap each <b>corner in order around the cushion</b>. "+
+      "The outline closes itself; drag any point to adjust it. For a curved edge, mark it "+
+      "<b>Curve</b> below, then tap the outermost point of the curve.</p>"+
       '<button type="button" class="btn primary wide" id="camTakeBtn">📷 Take a photo</button>'+
       '<input type="file" id="camFileCapture" accept="image/*" capture="environment" class="hidden">'+
       '<button type="button" class="btn wide" id="camPickBtn" style="margin-top:10px">🖼 Pick a photo from the device</button>'+
@@ -3491,18 +3993,6 @@ function renderCamera(){
           '<button class="btn" id="camStopLive">Stop camera</button></div>'
         : '<div class="note">Live camera isn\'t available in this view — the photo buttons above still work.</div>')+
       '<button class="btn wide" id="camSample" style="margin-top:10px">Use the sample board (demo trace)</button>'+
-      (S.camPhotoSrc
-        ? '<div class="ok">Photo loaded: '+esc(S.cam.photoName)+
-          ". Taking/picking a new photo starts a fresh trace.</div>" : "")+
-      '<p style="color:var(--muted);font-size:.92rem">The photo stays on this device and '+
-      "isn't saved with the job (too big for browser storage) — the traced outline, scale, "+
-      "and seam marks are saved.</p>";
-  } else if (S.camStep===1){
-    p+="<h3 style='margin-top:0'>Trace the outline</h3>"+
-      "<p>Tap each <b>corner in order around the cushion</b> (back-left, back-right, "+
-      "front-right, front-left is a good order). The outline closes itself; drag any "+
-      "point to adjust it. For a curved edge, tap its two corners like normal, mark it "+
-      "<b>Curve</b> below, then use <b>Curve bulge</b> mode and tap the outermost point of the curve.</p>"+
       camModeChipsHtml()+
       '<div class="row" style="margin-top:10px">'+
       '<button class="btn" id="camClear">Clear trace</button></div>'+
@@ -3513,85 +4003,58 @@ function renderCamera(){
           }).join("")+"</div>"
         : "")+
       "<h3>Edges</h3>"+camSegListHtml()+
-      '<div id="camEstimates">'+camEstimatesHtml()+"</div>";
-  } else if (S.camStep===2){
-    p+="<h3 style='margin-top:0'>Pick a known edge, enter its dimension</h3>"+
-      "<p>Tap <b>Known</b> on the edge you measured (or use Select-edge mode and tap it "+
-      "on the photo), then type its real length — fractions welcome. That one number "+
-      "sets the scale for the whole shape.</p>"+
-      camModeChipsHtml()+"<h3>Edges</h3>"+camSegListHtml()+
-      '<label class="f">Known edge measures (in)</label>'+
-      '<input type="text" class="measure" id="camKnownLen" aria-label="Known edge measures (in)" value="'+esc(S.cam.knownLen)+
-      '" placeholder="e.g. 48 ½" inputmode="decimal" autocomplete="off">'+
-      '<div id="camEstimates" style="margin-top:10px">'+camEstimatesHtml()+"</div>";
-  } else if (S.camStep===3){
-    p+="<h3 style='margin-top:0'>Optional: second known edge + angle</h3>"+
-      "<p>For camera-angle / perspective compensation, pick a <b>second</b> edge you "+
-      "measured and enter the <b>known angle between the two edges</b> (90° for a square "+
-      "corner). Two lengths and the angle between them pin down how tilted the photo was. "+
-      "Still an estimate — verify on the Draw step.</p>"+
-      '<div class="chips"><button class="chip'+(S.cam.useSecond?" on":"")+
-      '" id="camUseSecond">Use second-edge correction</button>'+
-      '<button class="chip'+(!S.cam.useSecond?" on":"")+
-      '" id="camSkipSecond">Skip it</button></div>'+
-      camModeChipsHtml()+"<h3>Edges</h3>"+camSegListHtml()+
-      '<div class="row"><div><label class="f">Second edge measures (in)</label>'+
-      '<input type="text" class="measure" id="camSecondLen" aria-label="Second edge measures (in)" value="'+esc(S.cam.secondLen)+
-      '" placeholder="e.g. 24 ¼" inputmode="decimal" autocomplete="off"></div>'+
-      '<div><label class="f">Angle between the two edges (°)</label>'+
-      '<input type="text" id="camAngle" aria-label="Angle between the two edges (degrees)" value="'+esc(S.cam.angle)+
-      '" inputmode="decimal" autocomplete="off"></div></div>'+
-      '<div id="camEstimates" style="margin-top:10px">'+camEstimatesHtml()+"</div>";
-  } else if (S.camStep===4){
-    var seam=est?est.seam:null;
-    p+="<h3 style='margin-top:0'>Face panels from the photo</h3>"+
-      "<p>Use <b>Panel seam</b> mode and tap the two ends of a face-panel seam on the photo. "+
-      "It's pulled in and <b>auto-dimensioned</b> from the scale you set — then you verify "+
-      "it by measuring from the edge. No seam? Skip to Confirm for a single panel.</p>"+
+      '<p style="color:var(--muted);font-size:.92rem">The photo stays on this device and '+
+      "isn't saved with the job — the trace, your entered values, and panel lines are.</p>";
+  } else if (S.camStep===1){
+    var ent=camEntered();
+    var nEnt=Object.keys(ent.lens).length+Object.keys(ent.angles).length;
+    p+="<h3 style='margin-top:0'>Tap a length or angle on the photo to edit it</h3>"+
+      "<p>Every side and corner shows its estimate on the photo. <b>Tap a value</b>, "+
+      "type the real measurement, hit <b>Enter</b> — the rest re-figures itself. "+
+      "Enter <b>2 sides and 2 angles</b> and the others should fall into place; "+
+      "if one is still off, tap it and change it too. Entered values show in teal. "+
+      "Clear a value by emptying it.</p>"+
+      (nEnt
+        ? '<div class="ok">'+Object.keys(ent.lens).length+" side(s) and "+
+          Object.keys(ent.angles).length+" angle(s) entered by you — everything else is figured from those.</div>"
+        : '<div class="warn">Tap a side length on the photo first and type its real measurement — that sets the scale.</div>')+
       camModeChipsHtml()+
-      (seam
-        ? '<div class="ok">Seam auto-dimensioned at <b>≈ '+fmtIn(seam.auto)+
-          "</b> from the "+seam.fromEdge+" edge (estimate). Panel 1 ≈ "+fmtIn(seam.auto)+
-          " · Panel 2 ≈ "+fmtIn(seam.total-seam.auto)+" across the "+fmtIn(seam.total)+".</div>"
-        : '<div class="note">'+(S.cam.seamPts.length===2
-            ? "Seam marked — set the known edge in step 3 to auto-dimension it."
-            : "No seam marked yet ("+S.cam.seamPts.length+"/2 ends tapped).")+"</div>")+
-      '<label class="f">Verify: measured from the '+(seam?seam.fromEdge:"nearest")+
-      ' edge to the seam (in)</label>'+
-      '<input type="text" class="measure" id="camPanelVerify" aria-label="Measured distance from edge to panel seam (in)" value="'+esc(S.cam.panelVerify)+
-      '" placeholder="measure &amp; type, e.g. 18 ⅜" inputmode="decimal" autocomplete="off">'+
-      '<button class="btn wide" id="camVerifyPanel" style="margin-top:10px">Verify seam measurement</button>'+
-      (S.cam.panelVerified
-        ? '<div class="ok"><b>Verified:</b> seam at '+fmtIn(num(S.cam.panelVerify,0))+
-          " from the "+(seam?seam.fromEdge:"")+" edge"+
-          (seam&&Math.abs(num(S.cam.panelVerify,0)-seam.auto)>0.01
-            ? " — photo estimate was ≈ "+fmtIn(seam.auto)+", panels will use your measurement."
-            : " — matches the photo estimate.")+"</div>"
-        : '<div class="warn">Not verified yet — the panel split is still the photo estimate.</div>');
+      "<h3>Edges</h3>"+camSegListHtml()+
+      '<div id="camEstimates" style="margin-top:10px">'+camEstimatesHtml()+"</div>";
+  } else if (S.camStep===2){
+    p+="<h3 style='margin-top:0'>Face panels</h3>"+
+      "<p>Panel lines are auto-detected from stitching across the cushion when the photo "+
+      "shows it — check them and fix any that are off. To add one: tap an edge (the point "+
+      "<b>snaps to the line</b>), then tap the opposite edge and the panel line draws between. "+
+      "Keep tapping pairs for more panels. <b>Curve</b> on a line, then tap its bulge point. "+
+      "<b>Angle</b> rotates a line to a typed angle.</p>"+
+      camModeChipsHtml()+
+      '<div class="row" style="margin-top:10px">'+
+      '<button class="btn" id="camAutoPanels">🔍 Auto-detect stitch lines</button>'+
+      '<button class="btn" id="camClearPanels">Clear panel lines</button></div>'+
+      (camAutoMsg?'<div class="note">'+esc(camAutoMsg)+"</div>":"")+
+      "<h3>Panel lines</h3>"+camPanelLinesHtml()+
+      '<div id="camEstimates" style="margin-top:10px">'+camEstimatesHtml()+"</div>";
   } else {
     var der=camDerivedShape();
     p+="<h3 style='margin-top:0'>Confirm the starting shape</h3>";
     if (!der){
       p+='<div class="warn">Not enough to load yet: '+
         (S.cam.points.length<3
-          ? "trace at least 3 corners on the photo (step 2)."
-          : "pick a known edge and enter its real dimension (step 3) — that sets the scale.")+
+          ? "trace at least 3 corners on the photo (step 1)."
+          : "tap a side length on the photo and enter its real measurement (step 2).")+
         '</div><button class="btn primary wide" id="camFix" style="margin-top:10px">'+
-        (S.cam.points.length<3?"Go to trace step →":"Go to known-edge step →")+"</button>";
+        (S.cam.points.length<3?"Go to photo + trace →":"Go to lengths + angles →")+"</button>";
     } else {
       var shapeLabel={rect:"Rectangle",trap:"Trapezoid",tri:"Triangle",curve:"Curved front"}[der.shape];
+      var nLines=(S.cam.panelLines||[]).length;
       p+="<p><b>"+shapeLabel+"</b> · ≈ "+fmtIn(der.w)+" wide × "+fmtIn(der.d)+" deep"+
         (der.shape==="trap"?" · back ≈ "+fmtIn(der.back):"")+
         (der.shape==="tri"?" · apex ≈ "+fmtIn(der.apex)+" from the left"+
           (der.slopeRadius?" · curved "+der.slopeSide+" slope R ≈ "+fmtIn(der.slopeRadius):""):"")+
         (der.shape==="curve"?" · front radius ≈ "+fmtIn(der.radius):"")+
-        " <b>(estimates — verify each one with a tape on the Draw step)</b>.</p>"+
-        (der.est.seam
-          ? "<p>Face panels: <b>2 panels</b>, seam "+
-            (S.cam.panelVerified?fmtIn(num(S.cam.panelVerify,0))+" (verified)"
-              :"≈ "+fmtIn(der.est.seam.auto)+" (photo estimate, not verified)")+
-            " from the "+der.est.seam.fromEdge+" edge.</p>"
-          : "<p>Face panels: <b>single panel</b> (no seam marked).</p>")+
+        " <b>(verify each one with a tape on the Draw step)</b>.</p>"+
+        "<p>Face panels: <b>"+(nLines?(nLines+1)+" panels from "+nLines+" panel line(s)":"single panel")+"</b>.</p>"+
         der.notes.map(function(n){return '<div class="note">'+esc(n)+"</div>";}).join("")+
         '<div id="camEstimates">'+camEstimatesHtml()+"</div>"+
         '<button class="btn primary wide" id="camUse" style="margin-top:10px">Load shape + panels into Draw step →</button>';
@@ -3600,21 +4063,10 @@ function renderCamera(){
   $("camPanel").innerHTML=p;
   enhanceMeasureInputs($("camPanel"));
   $("camBack").disabled=S.camStep===0;
-  $("camNext").textContent=S.camStep===CAM_STEPS.length-1?"Load into Draw →":"Next";
+  $("camNext").textContent=S.camStep===CAM_STEPS.length-1?"Load into Draw →":"Next →";
   /* bindings */
   Array.prototype.forEach.call(document.querySelectorAll("[data-cam-mode]"),function(b){
     b.onclick=function(){ S.cam.mode=b.getAttribute("data-cam-mode"); renderCamera(); };
-  });
-  Array.prototype.forEach.call(document.querySelectorAll("[data-cam-known]"),function(b){
-    b.onclick=function(){ pushCamHistory();
-      S.cam.knownSeg=parseInt(b.getAttribute("data-cam-known"),10);
-      if (S.cam.secondSeg===S.cam.knownSeg) S.cam.secondSeg=-1;
-      ensureCamSelections(); renderCamera(); };
-  });
-  Array.prototype.forEach.call(document.querySelectorAll("[data-cam-second]"),function(b){
-    b.onclick=function(){ pushCamHistory();
-      S.cam.secondSeg=parseInt(b.getAttribute("data-cam-second"),10);
-      S.cam.useSecond=true; renderCamera(); };
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-cam-curve]"),function(b){
     b.onclick=function(){
@@ -3626,18 +4078,6 @@ function renderCamera(){
       renderCamera();
     };
   });
-  function refreshEstimates(){
-    var el=$("camEstimates"); if (el) el.innerHTML=camEstimatesHtml();
-    updateCamOverlay();
-  }
-  function bindCamInput(el,set){
-    if (!el) return;
-    var h=function(){ set(el.value); refreshEstimates(); };
-    el.oninput=h; el.onchange=h; el.onblur=h;
-  }
-  bindCamInput($("camKnownLen"),function(v){ S.cam.knownLen=v; });
-  bindCamInput($("camSecondLen"),function(v){ S.cam.secondLen=v; });
-  bindCamInput($("camAngle"),function(v){ S.cam.angle=v; });
   var undoB=$("camUndoBtn"); if (undoB) undoB.onclick=camUndoAction;
   var redoB=$("camRedoBtn"); if (redoB) redoB.onclick=camRedoAction;
   Array.prototype.forEach.call(document.querySelectorAll("[data-cam-remove-seg]"),function(b){
@@ -3646,30 +4086,53 @@ function renderCamera(){
   Array.prototype.forEach.call(document.querySelectorAll("[data-cam-remove-point]"),function(b){
     b.onclick=function(){ removeCamPoint(parseInt(b.getAttribute("data-cam-remove-point"),10)); };
   });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-panel-remove]"),function(b){
+    b.onclick=function(){
+      pushCamHistory();
+      S.cam.panelLines.splice(parseInt(b.getAttribute("data-panel-remove"),10),1);
+      renderCamera();
+    };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-panel-curve]"),function(b){
+    b.onclick=function(){
+      var i=parseInt(b.getAttribute("data-panel-curve"),10);
+      var l=S.cam.panelLines[i];
+      pushCamHistory();
+      if (l.curve){ l.curve=false; l.bulge=null; renderCamera(); }
+      else {
+        l.curve=true; S.cam.mode="panel";
+        camPendingCurve=i;
+        camMsg="Tap the bulge point of panel line "+(i+1)+" on the photo.";
+        renderCamera();
+      }
+    };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-panel-angle]"),function(b){
+    b.onclick=function(){
+      var i=parseInt(b.getAttribute("data-panel-angle"),10);
+      var l=S.cam.panelLines[i];
+      var ang=Math.atan2(l.b[1]-l.a[1],l.b[0]-l.a[0])*180/Math.PI;
+      if (ang<0) ang+=180;
+      openCamValueEditor("panelangle",i,Math.round(ang),
+        (l.a[0]+l.b[0])/2,(l.a[1]+l.b[1])/2);
+    };
+  });
   var clear=$("camClear");
   if (clear) clear.onclick=function(){
     pushCamHistory();
-    S.cam.points=[]; S.cam.seamPts=[]; S.cam.bulge=null; S.cam.curveSeg=-1;
-    S.cam.knownSeg=-1; S.cam.secondSeg=-1; S.cam.panelVerified=false; renderCamera();
+    S.cam.points=[]; S.cam.seamPts=[]; S.cam.panelLines=[]; S.cam.bulge=null;
+    S.cam.curveSeg=-1; S.cam.enteredLens={}; S.cam.enteredAngles={};
+    S.cam.panelVerified=false; renderCamera();
   };
-  var use2=$("camUseSecond");
-  if (use2) use2.onclick=function(){ S.cam.useSecond=true; S.cam.mode="select"; renderCamera(); };
-  var skip2=$("camSkipSecond");
-  if (skip2) skip2.onclick=function(){ S.cam.useSecond=false; renderCamera(); };
-  var pv=$("camPanelVerify");
-  if (pv){ var pvh=function(){ S.cam.panelVerify=pv.value; S.cam.panelVerified=false; };
-    pv.oninput=pvh; pv.onchange=pvh; pv.onblur=pvh; }
-  var vb=$("camVerifyPanel");
-  if (vb) vb.onclick=function(){
-    var est2=camEstimates(), v=num(S.cam.panelVerify,NaN);
-    if (est2&&est2.seam&&isFinite(v)&&v>0&&v<est2.seam.total) S.cam.panelVerified=true;
-    else { S.cam.panelVerified=false;
-      camMsg="Enter your measured distance from the edge to the seam (it has to fall inside the cushion)."; }
-    renderCamera();
+  var autoP=$("camAutoPanels");
+  if (autoP) autoP.onclick=function(){ autoDetectPanels(true); };
+  var clearP=$("camClearPanels");
+  if (clearP) clearP.onclick=function(){
+    pushCamHistory(); S.cam.panelLines=[]; camAutoMsg=""; renderCamera();
   };
   var use=$("camUse"); if (use) use.onclick=useCamShape;
   var fix=$("camFix");
-  if (fix) fix.onclick=function(){ S.camStep=S.cam.points.length<3?1:2; renderCamera(); };
+  if (fix) fix.onclick=function(){ S.camStep=S.cam.points.length<3?0:1; renderCamera(); };
   var sample=$("camSample"); if (sample) sample.onclick=makeSamplePhoto;
   ["camFileCapture","camFilePick"].forEach(function(id){
     var inp=$(id);
@@ -3712,31 +4175,29 @@ function renderCamera(){
 }
 function camAdvance(){
   camMsg="";
-  if (S.camStep===0&&!S.camPhotoSrc&&!S.cam.points.length){
-    camMsg="Take or pick a photo first — or use the sample board to see the flow.";
+  if (S.camStep===0&&S.cam.points.length<3){
+    camMsg=S.camPhotoSrc
+      ? "Tap at least 3 corners on the photo to trace the outline."
+      : "Take or pick a photo first — or use the sample board to see the flow.";
     renderCamera(); return;
   }
-  if (S.camStep===1&&S.cam.points.length<3){
-    camMsg="Tap at least 3 corners on the photo to trace the outline.";
-    renderCamera(); return;
-  }
-  if (S.camStep===2&&!camEstimates()){
-    camMsg="Pick the known edge and enter its real dimension to set the scale.";
+  if (S.camStep===1&&!camEstimates()){
+    camMsg="Tap a side length on the photo and enter its real measurement first.";
     renderCamera(); return;
   }
   if (S.camStep<CAM_STEPS.length-1){
     S.camStep++;
-    if (S.camStep===4) S.cam.mode="seam";
-    if (S.camStep===2||S.camStep===3) S.cam.mode="select";
+    if (S.camStep===2) S.cam.mode="panel";
     stopLiveCamera();
     renderCamera();
+    if (S.camStep===2) maybeAutoDetectPanels();
   } else useCamShape();
 }
 function useCamShape(){
   var der=camDerivedShape();
   if (!der){
-    camMsg="Trace at least 3 corners and set a known edge before loading the shape.";
-    S.camStep=S.cam.points.length<3?1:2;
+    camMsg="Trace at least 3 corners and enter a side length before loading the shape.";
+    S.camStep=S.cam.points.length<3?0:1;
     renderCamera(); return;
   }
   function round16(x){ return Math.round(x*16)/16; }
@@ -3750,16 +4211,45 @@ function useCamShape(){
     ? Math.max(Math.round(der.slopeRadius*2)/2,1) : 0;
   if (der.slopeSide) S.dims.slopeSide=der.slopeSide;
   S.dims.slopeDir=der.slopeDir<0?-1:1;
-  var seam=der.est.seam;
-  if (seam){
-    var seamVal=S.cam.panelVerified?num(S.cam.panelVerify,seam.auto):seam.auto;
-    S.split=seam.dir==="v"?"v2":"h2";
-    S.splitPct=Math.round(Math.min(Math.max(seamVal/seam.total*100,15),85));
+  var lines=der.est.panelLines||[];
+  if (lines.length){
+    /* panel lines -> strip splits across the solved shape */
+    var bb=der.est.bbox;
+    var vert=lines.filter(function(l){
+      return Math.abs(l.b[1]-l.a[1])>=Math.abs(l.b[0]-l.a[0]); }).length;
+    var dir=vert>=lines.length-vert?"v":"h";
+    var pcts=lines.map(function(l){
+      var mid=dir==="v"?(l.a[0]+l.b[0])/2:(l.a[1]+l.b[1])/2;
+      var total=dir==="v"?bb.w:bb.d, start=dir==="v"?bb.minX:bb.minY;
+      return Math.min(95,Math.max(5,(mid-start)/Math.max(total,0.001)*100));
+    }).sort(function(a,b){return a-b;});
+    var lineDetail=lines.map(function(l){
+      var ang=Math.atan2(l.b[1]-l.a[1],l.b[0]-l.a[0])*180/Math.PI;
+      if (ang<0) ang+=180;
+      var bulgeOff=0;
+      if (l.curve&&l.bulge){
+        var vx=l.b[0]-l.a[0],vy=l.b[1]-l.a[1];
+        bulgeOff=((l.bulge[0]-l.a[0])*vy-(l.bulge[1]-l.a[1])*vx)/
+          Math.max(Math.hypot(vx,vy),0.001);
+      }
+      return {angle:Math.round(ang),curve:!!l.curve,
+        bulge:Math.round(bulgeOff*16)/16,auto:!!l.auto};
+    });
+    S.split="custom";
+    S.splitCustom={dir:dir,pcts:pcts,lines:lineDetail};
+    S.splitPct=Math.round(pcts[0]);
     $("splitPct").value=S.splitPct;
-    S.photoPanels={autoSeam:seam.auto,seam:seamVal,verified:S.cam.panelVerified,
-      fromEdge:seam.fromEdge};
+    S.photoPanels={lines:lines.length,dir:dir,pcts:pcts,detail:lineDetail};
+    while (S.panels.length<pcts.length+1)
+      S.panels.push(JSON.parse(JSON.stringify(S.panels[S.panels.length-1])));
+  } else if (der.est.seam){
+    var seam=der.est.seam;
+    S.split=seam.dir==="v"?"v2":"h2"; S.splitCustom=null;
+    S.splitPct=Math.round(Math.min(Math.max(seam.auto/seam.total*100,15),85));
+    $("splitPct").value=S.splitPct;
+    S.photoPanels={autoSeam:seam.auto};
   } else {
-    S.split="single"; S.photoPanels=null;
+    S.split="single"; S.splitCustom=null; S.photoPanels=null;
   }
   S.photoLoaded={shape:der.shape,w:S.dims.w,d:S.dims.d,back:S.dims.back,
     apex:S.dims.apex,radius:S.dims.radius,slopeRadius:S.dims.slopeRadius,
